@@ -1,0 +1,9 @@
+{
+  "type": "before_agent_start",
+  "reason": "prompt",
+  "prompt": "Make the cart total account for item quantity",
+  "systemPrompt": [
+    "You are an expert coding assistant operating inside omp.",
+    "# Project instructions\n\n(contents of CLAUDE.md / AGENTS.md)"
+  ]
+}

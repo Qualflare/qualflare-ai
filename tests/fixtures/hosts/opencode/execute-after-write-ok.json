@@ -11,6 +11,12 @@
   },
   "status": "completed",
   "result": {
-    "output": "Created file successfully: src/discount.js"
+    "output": "Created file successfully: src/discount.js",
+    "content": [
+      {
+        "type": "text",
+        "text": "Created file successfully: src/discount.js"
+      }
+    ]
   }
 }

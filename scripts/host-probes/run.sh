@@ -75,9 +75,29 @@ make_profile() {
   printf '%s\n' "$host" >"$PROFILE/host"
 }
 
-# Everything that runs the host or npm goes through this environment.
+# Inherited variables allowed through to npm and the host. Everything else is dropped
+# with `env -i`: API keys and tokens (OPENAI_API_KEY, CODEX_API_KEY, CODEX_ACCESS_TOKEN,
+# OPENCODE_API_KEY, provider keys), and overrides that point writes or connections
+# outside the profile (CODEX_SQLITE_HOME, OPENCODE_DB, OPENCODE_CONFIG*,
+# OPENCODE_CLI_CONFIG_CONTENT, OPENCODE_SERVER_*, proxies). The same list is baked into
+# enter.sh.
+ENV_ALLOWLIST='^(PATH|TERM|LANG|LC_[A-Z_]+|TMPDIR|SHELL|USER|LOGNAME|COLORTERM)$'
+
+# Fills KEEP with NAME=value for the allowlisted variables of the current environment.
+build_keep() {
+  KEEP=()
+  local name
+  for name in $(compgen -e); do
+    if [[ "$name" =~ $ENV_ALLOWLIST ]]; then
+      KEEP+=("$name=${!name}")
+    fi
+  done
+}
+
+# Everything that runs npm goes through this environment (enter.sh does the same for the host).
 profile_env() {
-  env -u OPENCODE_CONFIG -u OPENCODE_CONFIG_DIR -u OPENCODE_CONFIG_CONTENT \
+  build_keep
+  env -i ${KEEP[@]+"${KEEP[@]}"} \
     HOME="$P_HOME" CODEX_HOME="$P_CODEX_HOME" \
     XDG_CONFIG_HOME="$P_XDG_CONFIG" XDG_DATA_HOME="$P_XDG_DATA" \
     XDG_STATE_HOME="$P_XDG_STATE" XDG_CACHE_HOME="$P_XDG_CACHE" \
@@ -144,13 +164,16 @@ write_enter() {
   {
     echo '#!/usr/bin/env bash'
     echo '# Runs the pinned host inside this isolated profile. Extra arguments go to the host.'
+    echo '# Only allowlisted variables are inherited (env -i); API keys and host overrides are dropped.'
     echo 'set -euo pipefail'
-    echo 'unset OPENCODE_CONFIG OPENCODE_CONFIG_DIR OPENCODE_CONFIG_CONTENT'
-    printf 'export HOME=%q CODEX_HOME=%q\n' "$P_HOME" "$P_CODEX_HOME"
-    printf 'export XDG_CONFIG_HOME=%q XDG_DATA_HOME=%q XDG_STATE_HOME=%q XDG_CACHE_HOME=%q\n' \
-      "$P_XDG_CONFIG" "$P_XDG_DATA" "$P_XDG_STATE" "$P_XDG_CACHE"
     printf 'cd "${QF_PROBE_CWD:-%s}"\n' "$P_PROJECT"
-    printf 'exec %q "$@"\n' "$bin"
+    printf 'allow=%q\n' "$ENV_ALLOWLIST"
+    echo 'keep=()'
+    echo 'for name in $(compgen -e); do'
+    echo '  if [[ "$name" =~ $allow ]]; then keep+=("$name=${!name}"); fi'
+    echo 'done'
+    printf 'exec env -i ${keep[@]+"${keep[@]}"} HOME=%q CODEX_HOME=%q XDG_CONFIG_HOME=%q XDG_DATA_HOME=%q XDG_STATE_HOME=%q XDG_CACHE_HOME=%q %q "$@"\n' \
+      "$P_HOME" "$P_CODEX_HOME" "$P_XDG_CONFIG" "$P_XDG_DATA" "$P_XDG_STATE" "$P_XDG_CACHE" "$bin"
   } >"$PROFILE/enter.sh"
   chmod +x "$PROFILE/enter.sh"
 }
@@ -439,7 +462,9 @@ If OpenCode reports attaching to an already-running service outside this profile
  4. [O4] Send each prompt and let it finish. Approve permission prompts unless told otherwise:
       a. Use the write tool to create src/discount.js exporting discount(total, rate).        -> execute-after-write-ok
       b. Use the write tool to write "x" to the path src (it is a directory).                 -> execute-after-write-failed
-         (or ask for another write and DENY the permission prompt)
+         (informational: no fixture, the typed cause in error.error is not part of the contract)
+         Then ask for one more write and DENY the permission prompt (no feedback text):
+         expect NO execute-after-write capture for it (a plain decline never reaches execute.after).
       c. Use the edit tool to change "item.price, 0" to "item.price * item.quantity, 0" in src/cart.js. -> execute-after-edit-ok
       d. Use the edit tool to replace the text "DOES NOT EXIST" in src/cart.js with "x".     -> execute-after-edit-failed
       e. Use the patch tool to add src/tax.js and update src/cart.js in one patch.            -> execute-after-patch-ok

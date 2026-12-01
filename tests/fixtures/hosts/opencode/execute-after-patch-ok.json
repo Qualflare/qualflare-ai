@@ -11,7 +11,12 @@
   "status": "completed",
   "result": {
     "output": {},
-    "content": "Success. Updated the following files:\nA src/discount.js\nM src/cart.js",
+    "content": [
+      {
+        "type": "text",
+        "text": "Success. Updated the following files:\nA src/discount.js\nM src/cart.js"
+      }
+    ],
     "metadata": {
       "files": [
         {

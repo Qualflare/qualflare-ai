@@ -14,6 +14,7 @@
 
 ## Global Constraints
 
+- Codex and OpenCode are never installed or executed in the development environment (user decision 2026-12-01); their contracts come from upstream source and the user-run probe kit.
 - Hosts and versions under test: Codex CLI `0.172.0`, OpenCode `2.4.3` (never an unqualified `opencode-ai@latest`, which is v1.19.6), Claude Code `2.1.284`, omp as installed.
 - Platforms: macOS and Linux. The installer exits 1 on `win32` with `Windows is not supported yet`.
 - Node `>=20` (existing `engines`); no new runtime npm dependencies besides an exact `@opencode/plugin` pin if Task 1 proves imports need it.
@@ -60,38 +61,22 @@ Shared type used throughout: `type Edit = { path: string /* absolute */, trivial
 
 ---
 
-### Task 1: Capture host contracts (gate)
+### Task 1: Derive host contracts from upstream source (gate)
 
-No production code. Every later task cites `docs/host-contracts.md`; if any answer below contradicts this plan, stop and amend the plan before Task 3.
+**Amended 2026-12-01 (user decision):** Codex and OpenCode binaries are never installed or run from this development environment. Their contracts are read from upstream source at the pinned tags; live confirmation moves to a probe kit the user runs before release (Task 9). omp and Claude Code, already installed here, may be probed live.
+
+No production code. Every later task cites `docs/host-contracts.md`; if any answer contradicts this plan, stop and amend the plan before Task 3.
 
 **Files:**
-- Create: `docs/host-contracts.md`, `tests/fixtures/hosts/codex/*.json`, `tests/fixtures/hosts/opencode/*.json`, `tests/fixtures/hosts/omp/*.json`
+- Create: `docs/host-contracts.md`, `tests/fixtures/hosts/codex/*.json`, `tests/fixtures/hosts/opencode/*.json`, `tests/fixtures/hosts/omp/*.json`, `scripts/host-probes/README.md`, `scripts/host-probes/run.sh`
 
-- [ ] **Step 1: Isolated profiles.** Install Codex 0.172.0 and OpenCode 2.4.3 into a temp prefix; run every host with `HOME`, `CODEX_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` pointing into `mktemp -d`. Record exact install commands in the doc.
-- [ ] **Step 2: Codex probes** with a throwaway skill `qf-probe` symlinked into `$HOME/.agents/skills/` and a probe hook script that appends its stdin to a file, registered for `SessionStart`, `PostToolUse` (matcher `apply_patch`), `Stop`, `SessionEnd`. Answer and save fixtures:
-  - C1 Symlinked skill discovered? Which path does the model see for `SKILL.md` (link or target)?
-  - C2 Frontmatter keys `allowed-tools`, `argument-hint` tolerated?
-  - C3 `PostToolUse` stdin for a successful and a failed `apply_patch` → `codex/post-tool-use-ok.json`, `codex/post-tool-use-failed.json`; name the field that distinguishes them.
-  - C4 `Stop` returning `{}` and `{"systemMessage":"x"}`: valid, displayed, turn not continued?
-  - C5 `SessionStart` `additionalContext` reaches the model for `startup`, `resume`, `compact`.
-  - C6 User syntax to invoke a skill with arguments (expected `$qf-probe args`).
-  - C7 Untrusted hook: confirm it is skipped and `/hooks` lists it for review.
-- [ ] **Step 3: OpenCode probes** with a probe plugin directory symlinked into `$XDG_CONFIG_HOME/opencode/plugins/` exposing `.`, `./tui`, `./rpc`. Answer and save fixtures:
-  - O1 Symlinked plugin directory discovered and all three parts loaded?
-  - O2 Do `@opencode/plugin/rpc` and `@opencode/plugin/tui` resolve with no `node_modules`? If not, the exact `@opencode/plugin` version that 2.4.3 expects.
-  - O3 Is one server `setup` shared across locations? Exact way to get a session's directory (field on `ctx.location` or `ctx.session.get({ sessionID })`).
-  - O4 `tool.hook("execute.after")` event for built-in edit tools (each name), success and failure → `opencode/execute-after-<tool>-{ok,failed}.json`; exact fields for `sessionID`, `tool`, `input`, `status`.
-  - O5 TUI `session.execution.succeeded` event data → `opencode/execution-succeeded.json`.
-  - O6 `skill.transform` editor: entry fields for disk-discovered skills (is `path` absolute?), behavior of `add` for an existing ID, and whether the `skill` tool output shows the skill directory.
-  - O7 `context` hook: does `event.system.push` text reach the model for primary requests and after compaction?
-  - O8 User syntax to invoke a skill with arguments.
-  - O9 `ui.toast.show` visible from the TUI part.
-- [ ] **Step 4: omp and Claude probes.**
-  - M1 `before_agent_start` event field holding the system prompt and the result field that overrides it (expected `systemPrompt`, string or string[]) → `omp/before-agent-start.json`.
-  - M2 Skill load shows the skill file path to the model.
-  - K1 Claude Code 2.1.284: plugin `SessionStart` hook JSON `hookSpecificOutput.additionalContext` reaches the model; skill load shows "Base directory for this skill".
-- [ ] **Step 5: Write `docs/host-contracts.md`** with one row per question (answer, evidence file, host version). Record two constants later tasks import as literals: `CODEX_INVOKE` (from C6) and `OPENCODE_INVOKE` (from O8), each a pattern containing `<name>`.
-- [ ] **Step 6: Commit** — `git add docs/host-contracts.md tests/fixtures/hosts && git commit -m "docs: record Codex, OpenCode, omp and Claude host contracts"`
+- [ ] **Step 1: Sources.** Read `openai/codex` at tag `rust-v0.172.0` and `anomalyco/opencode` at tag `v2.4.3` via `gh api` (contents/trees at that ref) or a shallow `git clone --depth 1 --branch <tag>` into a temp dir. Never install or execute either host. Every answer cites `repo@tag:path:line`.
+- [ ] **Step 2: Codex answers** (C1–C7 as originally listed: symlinked skill discovery and the path shown to the model; tolerated frontmatter keys `allowed-tools`/`argument-hint`; `PostToolUse` stdin for successful vs failed `apply_patch` and the distinguishing field; `Stop` output `{}` / `{"systemMessage":"x"}` validity and non-continuation; `SessionStart` `additionalContext` for `startup`/`resume`/`compact`; skill invocation syntax with arguments; untrusted-hook skipping and `/hooks` review). Write fixtures `codex/session-start.json`, `codex/post-tool-use-ok.json`, `codex/post-tool-use-failed.json`, `codex/stop.json`, `codex/session-end.json`, built field-for-field from the source structs (serde renames applied).
+- [ ] **Step 3: OpenCode answers** (O1–O9 as originally listed: symlinked plugin directory discovery and its `.`/`./tui`/`./rpc` parts; whether `@opencode/plugin/*` imports resolve without `node_modules` and the exact version 2.4.3 expects; server `setup` sharing and how to get a session's directory; `tool.hook("execute.after")` event per built-in edit tool for success and failure; TUI `session.execution.succeeded` data; `skill.transform` entry fields, `add` on an existing ID, whether the `skill` tool output shows the directory; `context` hook `system.push` reaching the model incl. after compaction; skill invocation syntax; `ui.toast.show` from the TUI part). Fixtures `opencode/execute-after-<tool>-{ok,failed}.json`, `opencode/execution-succeeded.json` built from the source types.
+- [ ] **Step 4: omp and Claude.** M1/M2 from omp's installed type definitions/docs, plus a live omp check if feasible; K1 from Claude Code docs plus a live `claude -p --plugin-dir` check if feasible. Fixture `omp/before-agent-start.json`.
+- [ ] **Step 5: Write `docs/host-contracts.md`** — one row per question: answer, confidence (`source` = read in code at the pin, `doc` = documentation only, `unknown`), citation, and which probe verifies it live. Record `CODEX_INVOKE` (C6) and `OPENCODE_INVOKE` (O8), each a pattern containing `<name>`. An answer that is `unknown` and that a later task depends on is listed under "Open questions" with the assumption later tasks use.
+- [ ] **Step 6: Probe kit** `scripts/host-probes/` for the user to run in their own terminal: `run.sh codex|opencode` creates an isolated profile under `mktemp -d` (`HOME`, `CODEX_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`), installs the pinned host there, installs a payload-capturing probe skill/hook/plugin, prints the exact manual steps (log in, run the listed prompts), then diffs captured payload keys against `tests/fixtures/hosts/<host>/`. README lists every C/O question the kit answers. The kit is not run in this task.
+- [ ] **Step 7: Commit** — `git add docs/host-contracts.md tests/fixtures/hosts scripts/host-probes && git commit -m "docs: record Codex, OpenCode, omp and Claude host contracts"`
 
 ### Task 2: Shared context library and Claude Code injection
 
@@ -283,7 +268,7 @@ Resolve these once, before Step 1, and use the absolute values everywhere below.
 - [ ] **Step 1: Failing tests** in `opencode/lib.test.mjs` using Task 1 fixtures: completed write → one non-trivial edit; failed edit → `[]`; one-line replace → trivial; two sessions isolated; repeated `reminder` → `''`; new path → new message; `maxSessions` eviction; `registerSkills` with an existing Qualflare-package skill (temp dir with `.claude-plugin/plugin.json` name `qualflare`, reached through a symlink) → updated; existing foreign `qf-run` → untouched and returned; absent → added once.
 - [ ] **Step 2: Run** `node --test opencode/lib.test.mjs` → FAIL.
 - [ ] **Step 3: Implement** the four modules.
-- [ ] **Step 4: Run** → PASS. Then in the Task 1 isolated OpenCode 2.4.3 profile, `node bin/qualflare-ai.mjs install --host opencode` and confirm: eight skills listed once (also with the Codex install present), context line visible, toast after a qualifying edit, no toast after a failed edit or with config off. Record results in `docs/host-contracts.md`.
+- [ ] **Step 4: Run** → PASS. Add the live OpenCode checks (eight skills listed once, also with the Codex install present; context line visible; toast after a qualifying edit; no toast after a failed edit or with config off) to `scripts/host-probes/README.md` for the user to run; do not run OpenCode here.
 - [ ] **Step 5: Commit** `feat(opencode): add native plugin with skills, context and reminder`.
 
 ### Task 8: Release gate, metadata and docs
@@ -306,6 +291,6 @@ Resolve these once, before Step 1, and use the absolute values everywhere below.
 Requires the user to name a disposable Qualflare project for upload proof and to approve pushing.
 
 - [ ] **Step 1: Fixture project** — temp copy of a tiny Jest project with one source file and one passing test.
-- [ ] **Step 2: Per host** (Claude Code 2.1.284 via `--plugin-dir`, omp, Codex 0.172.0, OpenCode 2.4.3), in isolated profiles: install → `qf-init` (writes the right instructions file, preserves existing content) → `qf-state` → edit source → reminder appears once (hook on) → `qf-cover` → `qf-run` uploads to the disposable project → break a test → `qf-fix` → rerun → `qf-doctor` all `ok` → `qf-hook off` silences reminders → new session and compaction keep context → uninstall leaves `.qualflare/` intact. Record pass/fail per row in the README matrix; anything unverified is not advertised.
+- [ ] **Step 2: Per host** (Claude Code 2.1.284 via `--plugin-dir` and omp run here; Codex 0.172.0 and OpenCode 2.4.3 run by the user with `scripts/host-probes/`), in isolated profiles: install → `qf-init` (writes the right instructions file, preserves existing content) → `qf-state` → edit source → reminder appears once (hook on) → `qf-cover` → `qf-run` uploads to the disposable project → break a test → `qf-fix` → rerun → `qf-doctor` all `ok` → `qf-hook off` silences reminders → new session and compaction keep context → uninstall leaves `.qualflare/` intact. Record pass/fail per row in the README matrix; anything unverified is not advertised.
 - [ ] **Step 3: Release** — `bash scripts/release.sh 0.23.0`; push branch, open PR, merge after CI; push tag `v0.23.0`; GitHub release notes list install commands and the tested matrix. Then update repo description/topics to name Codex and OpenCode.
 - [ ] **Step 4: Clean up** isolated profiles and `ovnfs rm qualflare-ai-native-hosts` after the release lands.

@@ -13,6 +13,12 @@
   "status": "completed",
   "result": {
     "output": "Edited src/cart.js (1 replacement)",
+    "content": [
+      {
+        "type": "text",
+        "text": "Edited src/cart.js (1 replacement)"
+      }
+    ],
     "metadata": {
       "files": [
         {

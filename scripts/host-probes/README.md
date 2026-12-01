@@ -10,7 +10,7 @@ bash scripts/host-probes/run.sh diff <codex|opencode> <profile-dir>   # re-diff 
 
 ## What it does
 
-1. Creates a fresh profile with `mktemp -d` and points `HOME`, `CODEX_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` at directories inside it. npm's cache and user config are also inside it. The script refuses to write outside the profile, and your real `~/.codex`, `~/.config/opencode` and `~/.agents` are never read or written.
+1. Creates a fresh profile with `mktemp -d` and points `HOME`, `CODEX_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` at directories inside it. npm's cache and user config are also inside it. The script refuses to write outside the profile, and your real `~/.codex`, `~/.config/opencode` and `~/.agents` are never read or written. npm and the host run under `env -i` with an allowlist: `PATH`, `TERM`, `LANG`, `LC_*`, `TMPDIR`, `SHELL`, `USER`, `LOGNAME` and `COLORTERM`, plus the profile variables. Inherited API keys and tokens (`OPENAI_API_KEY`, `CODEX_API_KEY`, `CODEX_ACCESS_TOKEN`, `OPENCODE_API_KEY`, provider keys) are not passed through, so you log in inside the profile. Neither are overrides that could point writes or connections outside it (`CODEX_SQLITE_HOME`, `OPENCODE_DB`, `OPENCODE_CONFIG*`, `OPENCODE_CLI_CONFIG_CONTENT`, `OPENCODE_SERVER_*`, proxies).
 2. Installs the pinned host into `<profile>/prefix` with `npm install --save-exact`.
 3. Installs a payload-capturing probe:
    - **Codex:** a `qf-probe` skill symlinked into `<profile>/home/.agents/skills/` (its frontmatter has `allowed-tools` and `argument-hint`), plus `<profile>/codex-home/hooks.json` with `SessionStart`, `PostToolUse` (matcher `*`), `Stop` and `SessionEnd` groups running `probe/capture.mjs`. That script saves each stdin payload. `SessionStart` returns an `additionalContext` with a random probe word; `Stop` alternates between `{"systemMessage": …}` and `{}`.
@@ -39,7 +39,7 @@ Probe IDs match the "Live probe" column of `docs/host-contracts.md`.
 | OC1 | O1: symlinked plugin directory; `.`, `./tui`, `./rpc` load | OpenCode step 2 (`server-setup`, `tui-setup`) |
 | OC2 | O2: `@opencode/plugin/*` resolve with no `node_modules` | OpenCode step 2 (`server-imports`, no `ERROR:`) |
 | OC3 | O3: one `setup` per Location; session directory; RPC routed by Location | OpenCode steps 5 and 8 (`session-get`, second `server-setup`, toast text) |
-| OC4 | O4: `execute.after` for `write`/`edit`/`patch`, ok and failed | OpenCode step 4; diff of the six `execute-after-*` fixtures |
+| OC4 | O4: `execute.after` for `write`/`edit`/`patch`, ok and failed | OpenCode step 4; diff of the five `execute-after-*` fixtures (a plain permission decline must produce no capture) |
 | OC5 | O5: `session.execution.succeeded` data | OpenCode step 5; diff of `execution-succeeded.json` |
 | OC6 | O6: `skill.transform` entries, `add` on an existing ID, skill output shows the directory; plugin transform ordering | OpenCode step 6 (`skill-transform-early` vs `-late`, `Base directory` line) |
 | OC7 | O7: `context` `system.push` reaches the model, also after compaction | OpenCode steps 3 and 7 |

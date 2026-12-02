@@ -71,6 +71,15 @@ test('a skill whose description is empty or a bare block indicator is flagged', 
   }
 });
 
+test('host invocation syntax inside the instructions marker block is flagged', () => {
+  const block = (line) => `Write this:\n\n\`\`\`\n<!-- BEGIN qualflare-ai -->\n${line}\n<!-- END qualflare-ai -->\n\`\`\`\n\nTell the user to run /qf-cover.`;
+  for (const line of ['- Command: `<invoke:qf-cover>`', '- Run `$qf-run`', '- Run `/qf-fix`', '- pick @qf-cover', '- `/skill:qf-state`']) {
+    assert.ok(checksHit(plugin({ 'skills/a/SKILL.md': skill('a', block(line)) })).includes('instructions-block-host-syntax'), line);
+  }
+  // Skill names alone, and invocations outside the block, are fine.
+  assert.ok(!checksHit(plugin({ 'skills/a/SKILL.md': skill('a', block('- `qf-cover` — generate tests; read `.qualflare/test-state.md`')) })).includes('instructions-block-host-syntax'));
+});
+
 test('host placeholders in skills are flagged', () => {
   for (const body of ['mkdir -p "${CLAUDE_PROJECT_DIR}/.qualflare"', 'cd $CLAUDE_PLUGIN_ROOT', 'After each Claude Code session it runs']) {
     assert.ok(checksHit(plugin({ 'skills/a/SKILL.md': skill('a', body) })).includes('host-placeholder'), body);

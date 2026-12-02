@@ -327,7 +327,7 @@ Determine which case applies:
 
 **Case C — the instructions file exists but does not contain `<!-- BEGIN qualflare-ai -->`:** Append the full marker block (markers + content) at the very end of the file. Do not modify any existing content.
 
-In the marker block below, write each `<invoke:NAME>` as the context's `invoke` pattern with `<name>` replaced by `NAME` (e.g. `$qf-cover`, `@qf-cover`, `/skill:qf-cover`; `/qf-cover` without a context line).
+Several hosts read the same instructions file (Codex and OpenCode both read `AGENTS.md`; Claude Code and omp both read `CLAUDE.md`), so the marker block names skills only. Write it as shown, without any host's invocation syntax: no `/`, `$`, `@` or `/skill:` prefix before a skill name. Each host supplies its own syntax at runtime.
 
 The marker block to write — substitute `<slugs>` with a comma-separated list of all confirmed framework slugs from Step 4, and include the `<packages-line>` only when applicable (see rule below):
 
@@ -338,21 +338,20 @@ The marker block to write — substitute `<slugs>` with a comma-separated list o
 This project uses [Qualflare](https://qualflare.com) for test management.
 
 ### Session startup
-At the start of every session, read `.qualflare/test-state.md` silently before responding. This gives you the current framework list, package layout, naming conventions, and test context — so `<invoke:qf-cover>`, `<invoke:qf-run>`, and `<invoke:qf-fix>` are context-aware from the first message.
+At the start of every session, read `.qualflare/test-state.md` silently before responding. This gives you the current framework list, package layout, naming conventions, and test context — so the `qf-cover`, `qf-run` and `qf-fix` skills are context-aware from the first message.
 
 ### Quick reference
 - Test state: `.qualflare/test-state.md` — auto-read at session start (see above)
 - Upload results: `qf <identifier> collect <results-file>` (identifier from `## Packages`)
 - Frameworks: <slugs>
 <packages-line>
-- Skill: `qf-cover` — use when asked to write or improve tests
-- Command: `<invoke:qf-cover>` — generate tests for changed code
-- Command: `<invoke:qf-run>` — run tests and upload results to Qualflare
-- Command: `<invoke:qf-fix>` — fix failing tests from the last run
-- Command: `<invoke:qf-doctor>` — health check: CLI, auth, config, file-count drift
-- Command: `<invoke:qf-update>` — refresh file counts in test-state.md
-- Command: `<invoke:qf-state>` — inspect current Qualflare state
-- Command: `<invoke:qf-init>` — re-run setup (re-detect frameworks, reset state)
+- Skill `qf-cover` — generate tests for changed code; use it when asked to write or improve tests
+- Skill `qf-run` — run tests and upload results to Qualflare
+- Skill `qf-fix` — fix failing tests from the last run
+- Skill `qf-doctor` — health check: CLI, auth, config, file-count drift
+- Skill `qf-update` — refresh file counts in test-state.md
+- Skill `qf-state` — inspect current Qualflare state
+- Skill `qf-init` — re-run setup (re-detect frameworks, reset state)
 <!-- END qualflare-ai -->
 ```
 

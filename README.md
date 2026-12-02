@@ -226,9 +226,9 @@ Claude Code — pull the latest version at any time:
 /plugin update qualflare
 ```
 
-Codex and OpenCode: re-run the installer with the new version tag (see their sections above). omp: `omp plugin upgrade`.
+Codex and OpenCode: re-run the installer with the new version tag (see their sections above). omp: see `omp plugin --help` (the `upgrade` action).
 
-To remove it, run `/plugin uninstall qualflare@qualflare` in Claude Code or `omp plugin uninstall qualflare` in omp.
+To remove it, run `/plugin uninstall qualflare@qualflare` in Claude Code or the `uninstall` action of `omp plugin` in omp (`omp plugin --help`; `omp plugin list` shows the installed name).
 
 ## Contributing
 

@@ -1,0 +1,22 @@
+{
+  "tool": "write",
+  "codemode": false,
+  "sessionID": "ses_fe52b3a1c09dQm8KpX2vLs4WtZ",
+  "agent": "build",
+  "messageID": "msg_019ad5e3b7c2Rk4NwP8sYt1VbQ",
+  "id": "d75a50eb-91d8-4065-a19e-244b53b4e3a6",
+  "input": {
+    "path": "src",
+    "content": "x"
+  },
+  "status": "error",
+  "error": {
+    "_tag": "Tool.Error",
+    "message": "Unable to write src",
+    "error": {
+      "_tag": "Environment.WrongKind",
+      "path": "/home/dev/shop/src",
+      "actual": "directory"
+    }
+  }
+}

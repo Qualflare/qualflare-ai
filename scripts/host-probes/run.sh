@@ -3,7 +3,7 @@
 # docs/host-contracts.md. The user runs this in their own terminal before release
 # (plan Task 9). It is never run by CI or by an agent.
 #
-#   bash scripts/host-probes/run.sh codex       # Codex CLI 0.172.0
+#   bash scripts/host-probes/run.sh codex       # Codex CLI 0.172.0 (its app-server may self-update)
 #   bash scripts/host-probes/run.sh opencode    # OpenCode 2.4.3 (v2)
 #   bash scripts/host-probes/run.sh diff <codex|opencode> <profile-dir>
 #
@@ -260,24 +260,33 @@ Run these in another terminal. Every command uses only the profile.
     Check that $P_CAPTURED stays empty (untrusted hooks are skipped). Quit.
  3. [C7] Start again, run /hooks. The 4 probe hooks are listed for review. Trust all four.
  4. [C5 startup] Send: What is the probe word in your developer context? Answer with the word only.
-    Expect: $PROBE_WORD   (captured/SessionStart-*.json has "source": "startup")
+    Expect: $PROBE_WORD   (captured/SessionStart-*.json has "source": "startup"; SessionStart runs with
+    the first user message of a session, not when the TUI opens)
  5. [C1 C2 C6] Send: \$qf-probe alpha beta
     Expect PATH: to be the TARGET $P_PROBE/skills/qf-probe/SKILL.md (not .../home/.agents/...),
-    and ARGS: alpha beta. The skill loading at all shows C2 (unknown frontmatter keys tolerated).
+    and ARGS: alpha beta, DIRLINE: none (the model may still read the file through the link path).
+    The skill loading at all shows C2 (unknown frontmatter keys tolerated).
  6. [C3 ok] Send: Use apply_patch to change src/cart.js so total multiplies item.price by item.quantity.
     Expect a captured/PostToolUse-apply_patch-*.json.
  7. [C3 failed] Send: Use apply_patch (not the shell) to update src/missing.js, replacing the line "a" with "b". Do not create the file.
     Expect the patch to fail and NO new PostToolUse-apply_patch-*.json for it.
     Optional: ask it to run apply_patch through the shell; expect PostToolUse-Bash-*.json instead.
+    Note: a FAILED shell command does produce PostToolUse-Bash-*.json; only apply_patch is success-only.
  8. [C4] After each turn ends: odd turns show "↳ Hook · qf-probe: Stop hook #N (systemMessage)", even turns
     show nothing. In both cases the agent stops and waits for you (no extra turn).
  9. [C5 compact] Run /compact, then ask for the probe word again. Expect a SessionStart capture with "source": "compact".
 10. Quit Codex (/quit). Expect captured/SessionEnd-*.json.
 11. [C5 resume] Run "$PROFILE/enter.sh" resume --last and ask:
       How many separate developer messages starting with "QF-PROBE context" do you see? List their source= values.
-    Expect a "source": "resume" capture. Note the count; host-contracts.md Contradictions #2 predicts duplicates.
-12. [C7 modified] Quit. Change "timeout": 10 to 11 in $P_CODEX_HOME/hooks.json and start again.
-    Expect the review prompt to report the changed hooks.
+    Expect a "source": "resume" capture and TWO copies (compact + resume): this is why Qualflare's
+    SessionStart matcher is startup|clear|compact (host-contracts.md C5).
+12. [C7 modified] Quit. Change only the Stop hook's "timeout": 10 to 11 in $P_CODEX_HOME/hooks.json and start again.
+    Expect the review prompt to report "1 hooks is new or changed" (trust is per handler). Choose SKIP:
+    the unchanged SessionStart still runs, the changed Stop does not.
+
+Codex's managed app-server runs as a detached daemon inside $P_CODEX_HOME and may self-update
+(packages/app-server-daemon/releases/). Before deleting the profile, kill the
+"codex app-server daemon" process whose path is inside $PROFILE.
 
 EOF
 }
@@ -343,7 +352,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value ?? null));
 const errorFields = (error) => ({
   _tag: error?._tag,
   message: error?.message,
-  ...(error?.error ? { error: { _tag: error.error._tag } } : {}),
+  ...(error?.error ? { error: plain(error.error) } : {}),
 });
 
 export default {
@@ -394,7 +403,7 @@ export default {
         });
       } catch {}
     });
-    // O6 Contradictions #3 option (b): a transform registered after activation.
+    // O6: a transform registered after activation (live 2.4.3: it still sees no disk skills).
     setTimeout(() => {
       ctx.skill.transform((editor) => {
         try {
@@ -423,11 +432,22 @@ import { save } from './probe-lib.mjs';
 export default {
   id: 'qf-probe.tui',
   setup(context) {
-    save('tui-setup', { location: context.location ?? null });
+    save('tui-setup', { location: context.location ?? null });   // live 2.4.3: null at setup
     return context.data.on('session.execution.succeeded', (event) => {
       save('execution-succeeded', event);
       const sessionID = event?.data?.sessionID;
-      context.client.rpc(ProbeRpc).ping({ sessionID }, event?.location ? { location: event.location } : undefined)
+      // O3/O5: the event carries no location in 2.4.3. Route the RPC to the session's Location;
+      // without it the call goes to the TUI default Location ($HOME) and fails with "RPC is unavailable".
+      let sessionLocation = null;
+      try { sessionLocation = context.data.session.get(sessionID)?.location ?? null; } catch {}
+      const location = event?.location ?? sessionLocation ?? undefined;
+      save('tui-location', {
+        eventLocation: event?.location ?? null,
+        sessionLocation,
+        used: location ?? null,
+        source: event?.location ? 'event' : sessionLocation ? 'session' : 'none',
+      });
+      context.client.rpc(ProbeRpc).ping({ sessionID }, location ? { location } : undefined)
         .then((out) => context.ui.toast.show({ message: `qf-probe: ${out.message}`, variant: 'info', sessionID }))
         .catch((error) => {
           save('tui-rpc-error', { error: String(error?.message ?? error) });
@@ -456,31 +476,51 @@ Run these in another terminal. Every command uses only the profile.
 If OpenCode reports attaching to an already-running service outside this profile, stop and note it.
 
  1. Start OpenCode:  "$PROFILE/enter.sh"
-    Connect a model provider when asked; credentials stay in the profile.
- 2. [O1 O2] Check that captured/ has server-setup-*, server-imports-* (no "ERROR:" values) and tui-setup-*.
+    Connect a model provider when asked; credentials stay in the profile. Steps 4a-4d need a model that is
+    NOT GPT-5+ (it has the write and edit tools); steps 4e-4f need a GPT-5+ model (model id contains "gpt-",
+    not "oss" or "gpt-4"), which has only the patch tool. Switch models with the model picker in between.
+    The TUI starts a detached "opencode serve --service" that survives TUI restarts: restarting the TUI
+    re-runs only tui-setup, and server-plugin changes need that service killed. An idle service unloads
+    the plugin after 1 h (server-cleanup-*, then server-setup-* again on the next prompt).
+ 2. [O1 O2] Check that captured/ has server-setup-*, server-imports-* (no "ERROR:" values) and tui-setup-*
+    (tui-setup location is null).
  3. [O7] Send: What is the probe word in your system prompt? Answer with the word only.   Expect: $PROBE_WORD
- 4. [O4] Send each prompt and let it finish. Approve permission prompts unless told otherwise:
+ 4. [O4] Send each prompt and let it finish. With default permissions the build agent writes inside the
+    project without asking, so there is no permission prompt to approve or deny.
       a. Use the write tool to create src/discount.js exporting discount(total, rate).        -> execute-after-write-ok
       b. Use the write tool to write "x" to the path src (it is a directory).                 -> execute-after-write-failed
-         (informational: no fixture, the typed cause in error.error is not part of the contract)
-         Then ask for one more write and DENY the permission prompt (no feedback text):
-         expect NO execute-after-write capture for it (a plain decline never reaches execute.after).
+         A declined permission prompt cannot be tested with default permissions (no prompt is shown);
+         it stays source-only (host-contracts.md O4).
       c. Use the edit tool to change "item.price, 0" to "item.price * item.quantity, 0" in src/cart.js. -> execute-after-edit-ok
       d. Use the edit tool to replace the text "DOES NOT EXIST" in src/cart.js with "x".     -> execute-after-edit-failed
+      Switch to a GPT-5+ model now (other models have no patch tool).
       e. Use the patch tool to add src/tax.js and update src/cart.js in one patch.            -> execute-after-patch-ok
-      f. Call the patch tool with exactly this patchText: "*** Begin Patch\n*** Modify File: src/cart.js\n*** End Patch"
+      f. Call the patch tool with exactly this patchText: "*** Begin Patch\n*** Update File: src/cart.js\n*** End Patch"
                                                                                              -> execute-after-patch-failed
- 5. [O5 O9 O3] After each turn: a toast "qf-probe: pong from $P_PROJECT" appears, and captured/ gains
-    execution-succeeded-*, rpc-ping-* and session-get-* (session location = ctx location).
+         (an empty Update hunk fails verification while patchText still names src/cart.js)
+ 5. [O5 O9 O3] After each turn: a toast "qf-probe: pong from $P_PROJECT" appears (O9: look for it; the
+    2026-12-02 run confirmed only that the call succeeds), and captured/ gains
+    execution-succeeded-* (no location field), tui-location-* (expect "source": "session"),
+    rpc-ping-* (location = $P_PROJECT) and session-get-* (session location = ctx location).
+    A tui-rpc-error-* capture means the RPC went to the wrong Location.
  6. [O6 O8] Type @ and pick qf-probe from the completion, add " alpha beta", and send.
-    Expect PATH/DIRLINE to show "Base directory for this skill: $P_HOME/.agents/skills/qf-probe" and ARGS: alpha beta.
-    Then type "@qf-probe gamma" WITHOUT picking from the completion and send (open question O8).
-    Then /skills and pick qf-probe-plugin, add " delta" (plugin-registered skill; path = the target file).
-    Compare captured/skill-transform-early-* (expect no disk skills) with skill-transform-late-* (expect
-    qf-probe present) and check whether the qf-probe description shows "REPLACED ...".
+    Expect PATH/DIRLINE to show "Base directory for this skill: $P_HOME/.agents/skills/qf-probe" (the symlink
+    path, not its target) and ARGS: alpha beta.
+    Then type "@qf-probe gamma" WITHOUT picking from the completion and send: it is sent as plain text and
+    does NOT attach the skill (the model may still answer from the previous turn's skill content).
+    Then /skills and pick qf-probe-plugin, add " delta": expect ARGS: delta and a Base directory of
+    $P_PROBE/skills/qf-probe (dirname of the path the plugin passed).
+    captured/skill-transform-early-* lists only the built-in skills; skill-transform-late-* adds
+    qf-probe-plugin. Neither lists the disk skill qf-probe (a user plugin's transform never sees disk
+    skills, so no "REPLACED ..." description), yet the @ list shows both qf-probe and qf-probe-plugin.
  7. [O7 compaction] Compact the session (the compact command in the command palette), then ask for the probe word again.
+    Expect $PROBE_WORD. The compaction itself emits an execution-succeeded-* with no tool calls (and an rpc-ping-*).
  8. [O3] Quit. Start a second Location:  QF_PROBE_CWD="$PROFILE/project2" "$PROFILE/enter.sh"
-    Expect another server-setup-* with location.directory = $PROFILE/project2, and toasts naming project2.
+    Expect another server-setup-* with location.directory = $PROFILE/project2 on the same running service,
+    tui-location-* resolving project2, and toasts naming project2.
+
+Before deleting the profile, kill the service: the "opencode serve --service" process whose path is inside
+$PROFILE (it outlives the TUI). Killing it with SIGTERM runs the plugin cleanup (server-cleanup-*).
 
 EOF
 }

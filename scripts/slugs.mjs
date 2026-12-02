@@ -19,6 +19,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { isMain } from '../lib/main.mjs';
 
 // A slug is lowercase letters/digits with optional hyphens (`qualflare-json`).
 // The old perl extraction used `\w+`, which silently skipped hyphenated slugs.
@@ -228,7 +229,7 @@ export function run(argv, { readFile = (p) => readFileSync(p === '-' ? 0 : p, 'u
   return { code: 0, out: `OK: all ${cliSlugs.length} CLI slugs match framework-slugs.md (source: ${source})\n`, err: '' };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const r = run(process.argv.slice(2));
   process.stdout.write(r.out);
   process.stderr.write(r.err);

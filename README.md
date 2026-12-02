@@ -70,11 +70,11 @@ Invoke skills with a `$` mention: `$qf-init`, `$qf-cover`, `$qf-run`, `$qf-fix`,
 | Uninstall | `npx --yes github:Qualflare/qualflare-ai#v0.23.0 uninstall --host codex` |
 | Check what is installed | `npx --yes github:Qualflare/qualflare-ai#v0.23.0 status` |
 
-The installer only removes what it recorded as its own, stops before writing anything if it finds a conflicting skill or hook, and never touches your Codex `config.toml` or trust settings.
+The installer only removes what it recorded as its own and never touches your Codex `config.toml` or trust settings. It stops before writing anything if a `qf-*` skill name is taken by something it did not install, if `hooks.json` is not valid JSON in the Codex shape, or if you edited one of its installed files (it names the file: restore or remove it, then run the installer again). If you change `CODEX_HOME` between installs, it removes its hooks from the old `hooks.json`.
 
 ## Using it in OpenCode
 
-Qualflare supports OpenCode **2.4.3 or newer (v2 only)**. `opencode-ai@latest` on npm is still v1 and is not supported.
+Qualflare supports OpenCode **2.4.3 or newer (v2 only)**. `opencode-ai@latest` on npm is still v1 and is not supported: if the `opencode` on your `PATH` reports version 1.x, the installer stops with "OpenCode 2.x required".
 
 ```sh
 npx --yes github:Qualflare/qualflare-ai#v0.23.0 install --host opencode
@@ -107,12 +107,14 @@ To give omp the Qualflare MCP tools as well, add the server with `/mcp add` (URL
 
 ## Tested hosts
 
-| Host | Version | OS | Verified |
-|------|---------|----|----------|
-| Claude Code | 2.1.284 (`plugin validate` in CI) | Linux (CI), macOS | Skills, `SessionStart` context, `Stop` nudge |
-| Codex CLI | tested with 0.172.0–0.173.0 (its managed app-server self-updates, so hook behaviour is not pinned to one exact version) | macOS | Install, hook trust via `/hooks`, `$` skills, `SessionStart` context, `apply_patch` tracking, `Stop` reminder |
-| OpenCode | 2.4.3 (v2 only) | macOS | Install, `@` skills, context line, edit tracking, reminder |
-| omp | as installed (marketplace plugin) | macOS | Skills, context line, end-of-session nudge |
+This table lists only what has been checked so far. A host feature is advertised once the release acceptance run (Task 9) has exercised this release's code on the real host; until then it is marked pending.
+
+| Host | Version | OS | Verified (date) | Pending Task 9 |
+|------|---------|----|-----------------|----------------|
+| Claude Code | 2.1.284 | Linux (CI) | `plugin validate` and the hook scripts' unit tests, in CI | Live `SessionStart` context and `Stop` nudge in 2.1.284 |
+| Codex CLI | tested with 0.172.0–0.173.0 (its managed app-server self-updates, so hook behaviour is not pinned to one exact version) | macOS | Host behaviour probed with a test skill and test hooks (2026-12-01): symlinked skills in `~/.agents/skills`, `$` skills, `SessionStart` context, `apply_patch` `PostToolUse`, `Stop` `systemMessage`, hook trust via `/hooks`. Installer and hook adapter: unit tests | This release's installer, hooks and skills end to end |
+| OpenCode | 2.4.3 (v2 only) | macOS | Host behaviour probed with a test plugin (2026-12-01–02): plugin directory link, plugin-registered `@` skills, context line, edit-tool events, toast call. Plugin: unit tests | This release's plugin end to end, including whether the reminder toast is visible |
+| omp | 19.4.0 | macOS | Context line reaches the model (live, 2026-12-02). Skills and nudge rules: unit tests | Marketplace install, skills and the end-of-session nudge |
 
 Windows is not supported by the Codex and OpenCode installer. Hosted, IDE and desktop surfaces have not been tested.
 
@@ -124,7 +126,7 @@ When enabled during `/qf-init`, a quiet nudge appears at the end of any session 
 🔍 Qualflare: 3 source file(s) changed without test updates. Run /qf-cover to add coverage.
 ```
 
-It only fires when something worth covering was changed — trivial edits, config files, and type definitions don't count. Toggle it any time with `/qf-hook off` (`$qf-hook off` in Codex, `@qf-hook` in OpenCode, `/skill:qf-hook off` in omp).
+It only fires when something worth covering was changed — trivial edits, config files, and type definitions don't count. Toggle it any time with `/qf-hook off` (`$qf-hook off` in Codex; in OpenCode pick `@qf-hook` from the `@` list and type `off`; `/skill:qf-hook off` in omp).
 
 The reminder is passive and off by default. It never blocks the session, sends a prompt, runs tests or uploads anything, and it only appears at the end of a turn or session in which you edited source files without touching tests. Codex and OpenCode track edits made through their own edit tools (Codex `apply_patch`; OpenCode `write`, `edit` and `patch`); the wording points at that host's own invocation.
 

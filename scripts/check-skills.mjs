@@ -161,6 +161,27 @@ export function checkSkillDescription({ files }) {
   return out;
 }
 
+// The qf-init marker block lands in CLAUDE.md or AGENTS.md, and several hosts read
+// each file (Codex and OpenCode share AGENTS.md; Claude Code and omp share CLAUDE.md).
+// One host's invocation syntax there is wrong in the other, so the block names skills
+// only and each host's context line supplies the syntax at runtime.
+export function checkInstructionsBlockHostSyntax({ files }) {
+  const out = [];
+  for (const f of files) {
+    each(/^<!-- BEGIN qualflare-ai -->$[\s\S]*?^<!-- END qualflare-ai -->$/m, f.text, (block) => {
+      each(/<invoke:|(?:^|[^\w./-])(?:\/skill:|[/$@])qf-[a-z]+/m, block[0], (m) => {
+        out.push({
+          check: 'instructions-block-host-syntax',
+          file: f.rel,
+          line: lineOf(f.text, block.index + m.index),
+          message: `"${m[0].trim()}" in the instructions marker block is one host's syntax; name the skill (\`qf-cover\`) instead`,
+        });
+      });
+    });
+  }
+  return out;
+}
+
 // Every SKILL.md starts (right after its frontmatter) with the shared preamble.
 export function checkPathsPreamble({ files }) {
   const out = [];
@@ -531,6 +552,7 @@ export const CHECKS = [
   checkHostPlaceholders,
   checkPathsPreamble,
   checkSkillDescription,
+  checkInstructionsBlockHostSyntax,
   checkTokenHandling,
   checkResultFormats,
   checkUnsupportedRunnerFlags,

@@ -1,34 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { editsFromMessages, editsFromPatch, substitute, substituteMessages } from './lib.mjs';
+import { editsFromMessages, editsFromPatch, withContext } from './lib.mjs';
 import { nudgeMessage } from '../hooks/classify.mjs';
 
-const VARS = { CLAUDE_PROJECT_DIR: '/work/app', CLAUDE_PLUGIN_ROOT: '/plugins/qualflare' };
+const L = 'Qualflare context: {"host":"omp"}';
 
-test('substitute fills only the braced placeholders', () => {
-  assert.equal(
-    substitute('mkdir -p "${CLAUDE_PROJECT_DIR}/.qualflare" && cat ${CLAUDE_PLUGIN_ROOT}/x', VARS),
-    'mkdir -p "/work/app/.qualflare" && cat /plugins/qualflare/x',
-  );
-  assert.equal(substitute('echo $CLAUDE_PROJECT_DIR', VARS), 'echo $CLAUDE_PROJECT_DIR');
-  assert.equal(substitute('${CLAUDE_OTHER}', VARS), '${CLAUDE_OTHER}');
+test('withContext appends the line to a string prompt', () => {
+  assert.equal(withContext('base', L), 'base\n\n' + L);
 });
 
-test('substituteMessages rewrites tool results and user text, not assistant turns', () => {
-  const messages = [
-    { role: 'user', content: 'Run ${CLAUDE_PROJECT_DIR}' },
-    { role: 'assistant', content: [{ type: 'text', text: 'I will read ${CLAUDE_PROJECT_DIR}' }] },
-    { role: 'toolResult', toolCallId: 't1', content: [{ type: 'text', text: 'Read `${CLAUDE_PROJECT_DIR}/.qualflare/test-state.md`' }] },
-  ];
-  const out = substituteMessages(messages, VARS);
-  assert.equal(out[0].content, 'Run /work/app');
-  assert.equal(out[1], messages[1]);
-  assert.equal(out[2].content[0].text, 'Read `/work/app/.qualflare/test-state.md`');
-  assert.equal(messages[2].content[0].text.includes('${CLAUDE_PROJECT_DIR}'), true, 'input not mutated');
+test('withContext appends the line as a new block to an array prompt', () => {
+  assert.deepEqual(withContext(['a'], L), ['a', L]);
 });
 
-test('substituteMessages returns null when nothing changes', () => {
-  assert.equal(substituteMessages([{ role: 'user', content: 'hi' }], VARS), null);
+test('withContext leaves a prompt that already has a context line unchanged', () => {
+  const arr = ['a', L];
+  assert.equal(withContext(arr, L), arr);
+  const str = 'base\n\n' + L;
+  assert.equal(withContext(str, L), str);
 });
 
 test('editsFromPatch reads every [PATH#TAG] header', () => {

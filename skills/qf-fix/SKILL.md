@@ -8,9 +8,19 @@ argument-hint: "[framework-slug or package/path]"
 allowed-tools: Read Edit Glob Bash(qf:*) Bash(npx:*) Bash(go test:*) Bash(pytest:*) Bash(cd:*) Bash(node:*) Bash(mkdir:*) Bash(cp:*) Bash(grep:*) Bash(npm:*) Bash(pnpm:*) Bash(yarn:*) Bash(jest:*) Bash(vitest:*) Bash(playwright:*) Bash(cypress:*) Bash(bundle:*) Bash(rspec:*) Bash(phpunit:*) Bash(mvn:*) Bash(gradle:*)
 ---
 
+## Paths and arguments
+
+Resolve these once, before Step 1, and use the absolute values everywhere below. Quote them in shell commands.
+
+- **Qualflare context:** the line starting `Qualflare context:` that this session's Qualflare integration provides. Its JSON has `project_root`, `qualflare_root`, `instructions_file` and `invoke`.
+- `<project-root>`: `project_root` from the context. Without a context line: the nearest directory, from the current working directory up to the top of its Git worktree, that contains `.qualflare/test-state.md`; otherwise the current working directory.
+- `<qualflare-root>`: `qualflare_root` from the context. Without a context line: the directory two levels above this `SKILL.md` after resolving symlinks (`realpath`). Your host may show this skill's symlink path or its target; both resolve to the same install.
+- Skills below are written as `/` plus the full skill name, e.g. `/qf-cover`. When telling the user how to run one, take the context's `invoke` pattern and replace `<name>` with the full skill name: `$<name>` becomes `$qf-cover`, `@<name>` becomes `@qf-cover`, `/skill:<name>` becomes `/skill:qf-cover`. If the pattern starts with `@`, tell them to pick the skill from the `@` list (typing the name alone does not load it), e.g. "pick @qf-cover from the @ list". Without a context line, keep the `/qf-cover` form.
+- If this text still contains a literal dollar-sign `ARGUMENTS` placeholder, it means the text the user typed after the skill name (empty if none).
+
 ## Step 1 — Read state and locate result files
 
-Read `${CLAUDE_PROJECT_DIR}/.qualflare/test-state.md`.
+Read `<project-root>/.qualflare/test-state.md`.
 
 If the file does not exist, tell the user:
 > "No Qualflare state file found. Please run `/qf-init` first to set up the integration."
@@ -25,7 +35,7 @@ Stop here — do not proceed without the state file.
 ```
 [{ package, identifier, slug, cwd }]
 ```
-Where `cwd` = `${CLAUDE_PROJECT_DIR}` for `(root)`, or `${CLAUDE_PROJECT_DIR}/<package-path>` for named packages.
+Where `cwd` = `<project-root>` for `(root)`, or `<project-root>/<package-path>` for named packages.
 
 **Filter via `$ARGUMENTS`** (tie-breaker: any value containing `/` is a package path; anything else is a slug):
 - `$ARGUMENTS` contains `/` → keep only items whose `package` starts with that prefix.
@@ -33,7 +43,7 @@ Where `cwd` = `${CLAUDE_PROJECT_DIR}` for `(root)`, or `${CLAUDE_PROJECT_DIR}/<p
 - `$ARGUMENTS` contains both a `/`-containing token and a separate word (e.g., `packages/web jest`) → apply both: filter by package path AND by slug.
 - `$ARGUMENTS` is empty → no filtering; process the full queue.
 
-**Locate results:** For each queue item, check whether its result path from the last `/qf-run` exists. `<R>` is `${CLAUDE_PROJECT_DIR}/.qualflare/results/<package-dir>`, where `<package-dir>` is `root` for `(root)` or the package path verbatim (e.g., `packages/web`). These paths and formats must match `/qf-run` Step 2:
+**Locate results:** For each queue item, check whether its result path from the last `/qf-run` exists. `<R>` is `<project-root>/.qualflare/results/<package-dir>`, where `<package-dir>` is `root` for `(root)` or the package path verbatim (e.g., `packages/web`). These paths and formats must match `/qf-run` Step 2:
 
 | Slug | Result path | Format |
 |------|-------------|--------|

@@ -1,11 +1,11 @@
 // Tests for scripts/check-skills.mjs. Run: node --test scripts/check-skills.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkPlugin } from './check-skills.mjs';
+import { PATHS_PREAMBLE, checkPlugin } from './check-skills.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -61,9 +61,25 @@ test('a command with no matching skill is fine', () => {
   assert.ok(!hits.includes('command-shadows-skill'));
 });
 
-test('bare $CLAUDE_PROJECT_DIR is flagged, braced is not', () => {
-  assert.ok(checksHit(plugin({ 'skills/a/SKILL.md': skill('a', 'mkdir -p $CLAUDE_PROJECT_DIR/.qualflare') })).includes('bare-project-dir'));
-  assert.ok(!checksHit(plugin({ 'skills/a/SKILL.md': skill('a', 'mkdir -p "${CLAUDE_PROJECT_DIR}/.qualflare"') })).includes('bare-project-dir'));
+test('host placeholders in skills are flagged', () => {
+  for (const body of ['mkdir -p "${CLAUDE_PROJECT_DIR}/.qualflare"', 'cd $CLAUDE_PLUGIN_ROOT', 'After each Claude Code session it runs']) {
+    assert.ok(checksHit(plugin({ 'skills/a/SKILL.md': skill('a', body) })).includes('host-placeholder'), body);
+  }
+  assert.ok(!checksHit(plugin({ 'skills/a/SKILL.md': skill('a', 'mkdir -p "<project-root>/.qualflare"') })).includes('host-placeholder'));
+});
+
+test('a skill without the shared preamble is flagged', () => {
+  const ok = skill('a', PATHS_PREAMBLE);
+  assert.ok(!checksHit(plugin({ 'skills/a/SKILL.md': ok })).includes('paths-preamble'));
+  assert.ok(checksHit(plugin({ 'skills/a/SKILL.md': skill('a', 'Step 1') })).includes('paths-preamble'));
+  assert.ok(checksHit(plugin({ 'skills/a/SKILL.md': skill('a', `Intro\n\n${PATHS_PREAMBLE}`) })).includes('paths-preamble'));
+  assert.ok(checksHit(plugin({ 'skills/a/SKILL.md': skill('a', PATHS_PREAMBLE.replace('Quote them', 'Do not quote them')) })).includes('paths-preamble'));
+});
+
+test('every skill name has a SKILL.md and no command exists', () => {
+  assert.ok(!existsSync(join(REPO, 'commands')) || readdirSync(join(REPO, 'commands')).length === 0);
+  assert.ok(existsSync(join(REPO, 'skills', 'qf-hook', 'SKILL.md')));
+  for (const d of readdirSync(join(REPO, 'skills'))) assert.ok(existsSync(join(REPO, 'skills', d, 'SKILL.md')), d);
 });
 
 test('a token on qf login argv is flagged', () => {

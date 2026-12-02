@@ -98,3 +98,23 @@ test('garbage stdin and unknown events exit 0 silently', () => {
     assert.equal(r.status, 0); assert.equal(r.raw, '');
   }
 });
+
+test('config is read from the project root when cwd is a nested package', () => {
+  const base = mkdtempSync(join(tmpdir(), 'qf-codex-nested-'));
+  const repo = join(base, 'repo');
+  const web = join(repo, 'packages', 'web');
+  mkdirSync(join(repo, '.git'), { recursive: true });
+  mkdirSync(join(repo, '.qualflare'), { recursive: true });
+  mkdirSync(web, { recursive: true });
+  writeFileSync(join(repo, '.qualflare', 'test-state.md'), '# state');
+  writeFileSync(join(repo, '.qualflare', 'config.json'), JSON.stringify({ version: 1, stopHookEnabled: true }));
+  const run = (input) => {
+    const r = spawnSync(process.execPath, [HOOK], {
+      input: JSON.stringify({ ...input, cwd: web }),
+      env: { ...process.env, CODEX_HOME: join(base, 'codex-home') }, encoding: 'utf8',
+    });
+    return r.stdout.trim() ? JSON.parse(r.stdout) : null;
+  };
+  run(syntheticAdd('N'));
+  assert.deepEqual(run({ ...fx('stop'), session_id: 'N' }), { systemMessage: msg(1) });
+});

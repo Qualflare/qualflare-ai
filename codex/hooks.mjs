@@ -6,12 +6,12 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nudgeMessage } from '../hooks/classify.mjs';
 import { editsFromApplyPatch } from '../lib/edits.mjs';
-import { invocation, sessionStartOutput } from '../lib/context.mjs';
+import { invocation, resolveProjectRoot, sessionStartOutput } from '../lib/context.mjs';
 import { defaultStateDir, openStore } from './state.mjs';
 
 function stopHookEnabled(cwd) {
   try {
-    const config = JSON.parse(readFileSync(resolve(cwd, '.qualflare', 'config.json'), 'utf8'));
+    const config = JSON.parse(readFileSync(resolve(resolveProjectRoot(cwd).projectRoot, '.qualflare', 'config.json'), 'utf8'));
     return config?.stopHookEnabled === true;
   } catch {
     return false;

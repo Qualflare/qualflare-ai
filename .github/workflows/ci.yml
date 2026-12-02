@@ -57,7 +57,7 @@ jobs:
         working-directory: qualflare-ai
         env:
           QF_CLI_DIR: ${{ github.workspace }}/qualflare-cli
-        run: node --test hooks/*.test.mjs scripts/*.test.mjs
+        run: npm test
 
       # Static checks on the skill/command markdown (name shadowing, secrets in
       # chat or argv, runner output formats, unsupported flags, ...).

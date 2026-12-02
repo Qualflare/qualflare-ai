@@ -1,8 +1,8 @@
-# qualflare-ai — Claude Code Plugin Developer Guide
+# qualflare-ai — Developer Guide (Claude Code, Codex, OpenCode, omp)
 
 ## What is this?
 
-`qualflare-ai` is a Claude Code plugin for [Qualflare](https://qualflare.com), a test management and reporting platform. Users install it via the Claude Code plugin marketplace and run `/qf-init` to set up their project.
+`qualflare-ai` is a Claude Code plugin for [Qualflare](https://qualflare.com), a test management and reporting platform. Users install it via the Claude Code plugin marketplace (or, for Codex and OpenCode, `npx github:Qualflare/qualflare-ai#v<version> install --host codex|opencode`; omp reads the marketplace file) and run `/qf-init` (`$qf-init` in Codex, `@qf-init` in OpenCode) to set up their project.
 
 ## Plugin structure
 
@@ -29,26 +29,40 @@ qualflare-ai/
 │   ├── classify.mjs         # Nudge rules, shared with the omp extension
 │   └── stop-hook.test.mjs   # Tests (node --test)
 ├── omp/                     # omp support (package.json "omp.extensions")
-│   ├── qualflare.mjs        # Provides the Qualflare context line, end-of-session nudge
-│   ├── lib.mjs              # Pure helpers (substitution, omp edit parsing)
+│   ├── qualflare.mjs        # Injects the Qualflare context line, end-of-session nudge
+│   ├── lib.mjs              # Pure helpers (withContext context injection, omp edit parsing)
 │   └── lib.test.mjs
+├── lib/                     # Host-neutral helpers shared by every adapter
+│   ├── context.mjs          # Builds the `Qualflare context: {json}` line per host
+│   ├── edits.mjs            # apply_patch / edit parsing; config.mjs reads .qualflare/config.json
+│   ├── frontmatter.mjs      # SKILL.md frontmatter parsing (OpenCode skill registration)
+│   ├── install/             # Installer logic: Codex skills+hooks, OpenCode plugin link, ownership record
+│   └── *.test.mjs, install/install.test.mjs
+├── bin/qualflare-ai.mjs     # `install|uninstall --host codex|opencode`, `status` (package.json "bin")
+├── codex/                   # Codex hook adapter (SessionStart context, PostToolUse edits, Stop reminder)
+│   ├── hooks.mjs, state.mjs # state lives in $CODEX_HOME/qualflare/sessions/
+│   └── *.test.mjs
+├── opencode/                # OpenCode v2 plugin (package.json "exports": ".", "./tui", "./rpc")
+│   ├── index.mjs, tui.mjs, rpc.mjs, lib.mjs
+│   └── lib.test.mjs
+├── docs/host-contracts.md   # Evidence for every Codex/OpenCode/omp/Claude host contract
 ├── scripts/
 │   ├── check-slugs.sh            # Verify framework-slugs.md matches the CLI's Go source
 │   ├── slugs.mjs                 # Slug parity logic (Go source or `qf list-formats` output)
 │   ├── validate-manifests.mjs    # plugin.json / marketplace.json checks (name, version sync, semver)
-│   ├── check-skills.mjs          # Static checks on skill/command markdown
+│   ├── check-skills.mjs          # Static checks on skill markdown
 │   ├── check-report-fixtures.sh  # qf validate every report fixture (needs qf)
 │   ├── release.sh
 │   └── *.test.mjs                # node --test
 └── tests/fixtures/reports/       # Real output of each /qf-run runner command
 ```
 
-## How to update skills or commands
+## How to update skills
 
 1. Edit the relevant `SKILL.md`.
 2. Run `node scripts/check-skills.mjs` and `npm test`.
-3. Release with `bash scripts/release.sh <version>` — it bumps `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` together.
-4. Push. Users who run `/plugin update qualflare` get the new version.
+3. Release with `bash scripts/release.sh <version>` — it runs `npm test`, then bumps `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` together.
+4. Push the commit and tag. Claude Code users who run `/plugin update qualflare` get the new version; Codex and OpenCode users re-run the installer with the new `#v<version>` tag.
 
 ### Skills, not commands
 
@@ -83,18 +97,21 @@ turn it red without a plugin change.
 
 **On every version bump:** the plugin version in `test-state.md` is written dynamically at `/qf-init` time by reading `<qualflare-root>/.claude-plugin/plugin.json` — no manual update required.
 
-## Testing the hook locally
+## Hosts and tested versions
+
+Claude Code (2.1.284 in CI), Codex CLI (tested with 0.172.0–0.173.0; its managed app-server self-updates, so never claim one exact version), OpenCode 2.4.3 (v2 only; `opencode-ai@latest` is v1), omp as installed. macOS and Linux; the installer exits 1 on Windows. Each host gets the same `Qualflare context:` line from `lib/context.mjs`, and skills read it instead of host placeholders. Agents never install or run Codex or OpenCode here; contracts come from `docs/host-contracts.md`.
+
+## Testing locally
 
 ```bash
-node --test hooks/*.test.mjs scripts/*.test.mjs   # or: npm test
+npm test   # hooks, scripts, omp, lib, lib/install, codex and opencode tests
 node scripts/validate-manifests.mjs
 node scripts/check-skills.mjs
 claude plugin validate .
 ```
 
-All tests must pass. `validate-manifests.mjs` fails when `plugin.json` and the
-`marketplace.json` entry disagree on name or version, so bump both (`scripts/release.sh`
-does). `check-skills.mjs` fails on the skill-markdown defect classes it lists.
+All tests must pass. `validate-manifests.mjs` fails when `plugin.json`, the
+`marketplace.json` entry or `package.json` disagree on version (or a `package.json` `exports`/`bin` target is missing), so bump all three (`scripts/release.sh` does). `check-skills.mjs` fails on the skill-markdown defect classes it lists.
 
 ## How to test the plugin locally
 

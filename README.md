@@ -3,7 +3,7 @@
 [![Phare badge](https://img.shields.io/endpoint?url=https%3A%2F%2Fstatus.qualflare.com%2Fshield-badges%2Fstatus.json&style=flat)](https://status.qualflare.com)
 [![Phare badge](https://img.shields.io/endpoint?url=https%3A%2F%2Fstatus.qualflare.com%2Fshield-badges%2Favailability.json&style=flat)](https://status.qualflare.com)
 
-> AI-powered test coverage, inside Claude Code.
+> AI-powered test coverage, inside Claude Code, Codex, OpenCode and omp.
 
 When Claude writes code in your project, it should also write the tests. Qualflare makes that the default: generate coverage for what you changed, run your test suite, fix what breaks, and report it all to your Qualflare dashboard — without switching context.
 
@@ -12,6 +12,8 @@ One-time setup, then just code.
 ## Quick start
 
 Before you begin, install the [Qualflare CLI](#installing-the-qualflare-cli) — you'll authenticate per project from your shell with `qf login` once setup tells you which identifiers to use.
+
+Using Codex, OpenCode or omp instead? See [Using it in Codex](#using-it-in-codex), [Using it in OpenCode](#using-it-in-opencode) and [Using it in omp](#using-it-in-omp).
 
 Add the plugin to Claude Code:
 
@@ -35,7 +37,7 @@ That's it. `/qf-init` detects your tech stack, reads your package layout, derive
 
 ## What you can do
 
-Every command runs from the Claude Code chat — no terminal, no config files.
+Every skill runs from your agent's chat — no config files. The table uses Claude Code's `/qf-...` spelling; see the host sections below for how each host invokes them (`$qf-cover` in Codex, `@qf-cover` in OpenCode, `/skill:qf-cover` in omp).
 
 | Command | When to use it |
 |---------|----------------|
@@ -47,6 +49,48 @@ Every command runs from the Claude Code chat — no terminal, no config files.
 | `/qf-update [slug or path]` | When you've added test files — refreshes counts without re-running full setup |
 | `/qf-state` | When you want to see what Qualflare knows — shows frameworks, file counts, and hook status |
 | `/qf-hook on\|off` | Any time (still `/qf-hook` in Claude Code, now a skill) — toggle the end-of-session coverage nudge on or off |
+
+## Using it in Codex
+
+Codex CLI has no plugin install command, so a small installer registers the skills in `~/.agents/skills` and the hooks in `${CODEX_HOME:-~/.codex}/hooks.json`. It needs Node 20 or newer and runs on macOS and Linux.
+
+```sh
+npx --yes github:Qualflare/qualflare-ai#v0.23.0 install --host codex
+```
+
+The installer lists each hook it added. Codex does not run a hook until you trust it, so open Codex and review them in `/hooks` instead of accepting the one-keypress startup prompt blindly. Every upgrade changes the hook command, so Codex asks you to review again.
+
+Trust the hooks **before** you run `$qf-init`. Until they are trusted there is no Qualflare context in the session, and `$qf-init` falls back to writing `CLAUDE.md`, which Codex does not read. (`$qf-doctor` reports a "Session integration" warning when the context is missing.)
+
+Invoke skills with a `$` mention: `$qf-init`, `$qf-cover`, `$qf-run`, `$qf-fix`, `$qf-doctor`, `$qf-update`, `$qf-state`, `$qf-hook on|off`. `$qf-init` writes its project instructions to `AGENTS.md`.
+
+| Action | Command |
+|--------|---------|
+| Update | Run the install command with the new version tag, then re-trust the changed hooks in `/hooks` |
+| Uninstall | `npx --yes github:Qualflare/qualflare-ai#v0.23.0 uninstall --host codex` |
+| Check what is installed | `npx --yes github:Qualflare/qualflare-ai#v0.23.0 status` |
+
+The installer only removes what it recorded as its own, stops before writing anything if it finds a conflicting skill or hook, and never touches your Codex `config.toml` or trust settings.
+
+## Using it in OpenCode
+
+Qualflare supports OpenCode **2.4.3 or newer (v2 only)**. `opencode-ai@latest` on npm is still v1 and is not supported.
+
+```sh
+npx --yes github:Qualflare/qualflare-ai#v0.23.0 install --host opencode
+```
+
+This links the plugin into `${XDG_CONFIG_HOME:-~/.config}/opencode/plugins/qualflare-ai`. Then restart OpenCode's service (`opencode serve --service`): quit OpenCode and stop the background service first, because it keeps running after the TUI exits. Do this after every install or upgrade.
+
+To invoke a skill, type `@` and pick `qf-cover` (or another `qf-*` skill) from the list. Typing `@qf-cover` on its own does not load the skill. Project instructions go to `AGENTS.md`.
+
+| Action | Command |
+|--------|---------|
+| Update | Run the install command with the new version tag, then restart the service |
+| Uninstall | `npx --yes github:Qualflare/qualflare-ai#v0.23.0 uninstall --host opencode` |
+| Check what is installed | `npx --yes github:Qualflare/qualflare-ai#v0.23.0 status` |
+
+Known limitation: the coverage reminder keeps its list of edited files in memory. If OpenCode unloads an idle plugin (after about 1 hour) or its service restarts, the reminder forgets the edits made before that point.
 
 ## Using it in omp
 
@@ -61,6 +105,17 @@ Skills run as `/skill:qf-init`, `/skill:qf-run`, `/skill:qf-fix` and so on (omp 
 
 To give omp the Qualflare MCP tools as well, add the server with `/mcp add` (URL `https://api.qualflare.com/mcp`, type `http`), then sign in with `/mcp reauth <name>`.
 
+## Tested hosts
+
+| Host | Version | OS | Verified |
+|------|---------|----|----------|
+| Claude Code | 2.1.284 (`plugin validate` in CI) | Linux (CI), macOS | Skills, `SessionStart` context, `Stop` nudge |
+| Codex CLI | tested with 0.172.0–0.173.0 (its managed app-server self-updates, so hook behaviour is not pinned to one exact version) | macOS | Install, hook trust via `/hooks`, `$` skills, `SessionStart` context, `apply_patch` tracking, `Stop` reminder |
+| OpenCode | 2.4.3 (v2 only) | macOS | Install, `@` skills, context line, edit tracking, reminder |
+| omp | as installed (marketplace plugin) | macOS | Skills, context line, end-of-session nudge |
+
+Windows is not supported by the Codex and OpenCode installer. Hosted, IDE and desktop surfaces have not been tested.
+
 ## The coverage nudge
 
 When enabled during `/qf-init`, a quiet nudge appears at the end of any session where you edited source files without touching the tests:
@@ -69,7 +124,9 @@ When enabled during `/qf-init`, a quiet nudge appears at the end of any session 
 🔍 Qualflare: 3 source file(s) changed without test updates. Run /qf-cover to add coverage.
 ```
 
-It only fires when something worth covering was changed — trivial edits, config files, and type definitions don't count. Toggle it any time with `/qf-hook off`.
+It only fires when something worth covering was changed — trivial edits, config files, and type definitions don't count. Toggle it any time with `/qf-hook off` (`$qf-hook off` in Codex, `@qf-hook` in OpenCode, `/skill:qf-hook off` in omp).
+
+The reminder is passive and off by default. It never blocks the session, sends a prompt, runs tests or uploads anything, and it only appears at the end of a turn or session in which you edited source files without touching tests. Codex and OpenCode track edits made through their own edit tools (Codex `apply_patch`; OpenCode `write`, `edit` and `patch`); the wording points at that host's own invocation.
 
 ## Supported frameworks
 
@@ -95,7 +152,7 @@ If your tests run with any of these, Qualflare has you covered.
 
 Before running `/qf-init`, make sure you have:
 
-- [Claude Code](https://claude.ai/code) — the CLI or desktop app
+- A supported host: [Claude Code](https://claude.ai/code), Codex CLI, OpenCode 2.4.3+ or [omp](https://omp.sh)
 - **Qualflare CLI (`qf`)** — installed and on your PATH (see below)
 - A Qualflare sign-in per identifier — `/qf-init` tells you which identifiers your project needs and prints the exact `qf login` commands to run.
 
@@ -107,7 +164,7 @@ Qualflare saves a sign-in per project locally. After `/qf-init` prints your iden
 qf login <identifier>
 ```
 
-`qf login` opens your browser: sign in to Qualflare, pick the project and approve. On an SSH or remote machine, add `--no-browser`, open the link it prints on any device and paste the code at the hidden prompt. Don't paste tokens or codes into the Claude Code chat (the chat is sent to the model and saved in the session transcript), and don't pass a token as a command-line argument (shell history and the process list keep it).
+`qf login` opens your browser: sign in to Qualflare, pick the project and approve. On an SSH or remote machine, add `--no-browser`, open the link it prints on any device and paste the code at the hidden prompt. Don't paste tokens or codes into the agent chat (the chat is sent to the model and saved in the session transcript), and don't pass a token as a command-line argument (shell history and the process list keep it).
 
 In a monorepo, each package gets its own identifier — run `qf login` once per package. Sign-ins live in `~/.config/qualflare/config.toml` after login and renew themselves; revoke one under Project Settings › Access Tokens › Connected apps. In CI, use a project access token in `QF_TOKEN` instead.
 
@@ -163,11 +220,15 @@ Add `.qualflare/results/` to your `.gitignore`. The other two files are meant to
 
 ## Updating
 
-Pull the latest version at any time:
+Claude Code — pull the latest version at any time:
 
 ```
 /plugin update qualflare
 ```
+
+Codex and OpenCode: re-run the installer with the new version tag (see their sections above). omp: `omp plugin upgrade`.
+
+To remove it, run `/plugin uninstall qualflare@qualflare` in Claude Code or `omp plugin uninstall qualflare` in omp.
 
 ## Contributing
 

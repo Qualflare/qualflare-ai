@@ -23,6 +23,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { isMain } from '../lib/main.mjs';
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -140,7 +141,7 @@ export function run(root) {
   return { code: 0, out: `OK: manifests valid (${plugin.value.name}@${plugin.value.version})\n`, err: '' };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const root = process.argv[2] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   const r = run(root);
   process.stdout.write(r.out);

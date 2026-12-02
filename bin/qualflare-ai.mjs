@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // qualflare-ai install|uninstall --host codex|opencode, qualflare-ai status
 // e.g. npx --yes github:Qualflare/qualflare-ai#v0.23.0 install --host codex
-import { realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { InstallConflict, install, status, uninstall } from '../lib/install/index.mjs';
+import { isMain } from '../lib/main.mjs';
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const USAGE = 'Usage: qualflare-ai install --host codex|opencode\n       qualflare-ai uninstall --host codex|opencode\n       qualflare-ai status\n';
@@ -59,7 +59,4 @@ export async function main(argv, {
   }
 }
 
-const invoked = (() => {
-  try { return process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; }
-})();
-if (invoked) process.exitCode = await main(process.argv.slice(2));
+if (isMain(import.meta.url)) process.exitCode = await main(process.argv.slice(2));

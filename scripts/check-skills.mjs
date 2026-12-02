@@ -11,6 +11,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { frontmatter } from '../lib/frontmatter.mjs';
+import { isMain } from '../lib/main.mjs';
 
 export { frontmatter };
 
@@ -528,7 +529,7 @@ export function checkPlugin(root) {
   return CHECKS.flatMap((c) => c({ root, files }));
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const root = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..'));
   const violations = checkPlugin(root);
   for (const v of violations) console.error(`${v.file}:${v.line}: [${v.check}] ${v.message}`);

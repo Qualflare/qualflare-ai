@@ -75,9 +75,21 @@ test('loadSkills reads the eight skills', () => {
   for (const s of skills) {
     assert.equal(s.path, join(repoRoot, 'skills', s.id, 'SKILL.md'));
     assert.equal(s.name, s.id);
-    assert.ok(s.description);
     assert.ok(s.content.startsWith('## Paths and arguments'), s.id);
+    // A block-scalar header (`>`, `|-`) must never leak through as the description.
+    assert.doesNotMatch(s.description, /^[>|][1-9]?[-+]?[1-9]?$/, s.id);
+    assert.ok(s.description.length > 40, `${s.id}: ${s.description}`);
+    assert.equal(s.description, s.description.trim(), s.id);
+    assert.ok(!s.description.includes('\n'), `${s.id}: folded to one line`);
   }
+  const cover = skills.find((s) => s.id === 'qf-cover');
+  assert.equal(cover.description, 'Propose and write new tests for source files changed in the current session. '
+    + 'Detects which functions are already covered and only proposes tests for gaps. '
+    + 'Use when the user runs /qf-cover, asks to "add test coverage", asks to "write tests", '
+    + 'reacts to the Qualflare hook suggestion, or explicitly invokes this skill. '
+    + 'Pass --all to cover an entire file/directory regardless of what changed.');
+  assert.equal(skills.find((s) => s.id === 'qf-hook').description,
+    "Toggle the Qualflare Stop hook on or off. The Stop hook is a passive nudge that suggests /qf-cover after sessions where source files changed without test updates. Pass 'on' or 'off'.");
 });
 
 test('registerSkills adds each skill unchanged', () => {

@@ -82,7 +82,8 @@ export function loadSkills(root = QUALFLARE_ROOT) {
     let text;
     try { text = readFileSync(path, 'utf8'); } catch { continue; }
     const fm = frontmatter(text);
-    skills.push({ id, name: fm.name || id, description: fm.description ?? '', path, content: body(text) });
+    // Folded `>` descriptions end with the newline YAML's clip chomping keeps; the picker wants one line.
+    skills.push({ id, name: fm.name || id, description: (fm.description ?? '').trim(), path, content: body(text) });
   }
   return skills;
 }

@@ -61,6 +61,16 @@ test('a command with no matching skill is fine', () => {
   assert.ok(!hits.includes('command-shadows-skill'));
 });
 
+test('a skill whose description is empty or a bare block indicator is flagged', () => {
+  const pre = (fm) => `---\nname: a\n${fm}---\n\n${PATHS_PREAMBLE}\n`;
+  for (const fm of ['', 'description: >\n', 'description: ""\n', 'description: |-\n\n']) {
+    assert.ok(checksHit(plugin({ 'skills/a/SKILL.md': pre(fm) })).includes('skill-description'), JSON.stringify(fm));
+  }
+  for (const fm of ['description: >\n  Folded\n  text.\n', 'description: "One line."\n']) {
+    assert.ok(!checksHit(plugin({ 'skills/a/SKILL.md': pre(fm) })).includes('skill-description'), JSON.stringify(fm));
+  }
+});
+
 test('host placeholders in skills are flagged', () => {
   for (const body of ['mkdir -p "${CLAUDE_PROJECT_DIR}/.qualflare"', 'cd $CLAUDE_PLUGIN_ROOT', 'After each Claude Code session it runs']) {
     assert.ok(checksHit(plugin({ 'skills/a/SKILL.md': skill('a', body) })).includes('host-placeholder'), body);

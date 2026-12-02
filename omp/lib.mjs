@@ -1,7 +1,8 @@
 // Pure helpers for the omp extension (omp/qualflare.mjs), kept separate so
 // `node --test` can cover them without omp.
 
-const MARKER = 'Qualflare context:';
+// The line itself, not prose that mentions it (an instructions file may quote the phrase).
+const MARKER = /^Qualflare context: \{/m;
 
 /**
  * The system prompt with the Qualflare context line added: as a new block for
@@ -13,10 +14,10 @@ const MARKER = 'Qualflare context:';
  */
 export function withContext(systemPrompt, line) {
   if (Array.isArray(systemPrompt)) {
-    return systemPrompt.some(b => typeof b === 'string' && b.includes(MARKER)) ? systemPrompt : [...systemPrompt, line];
+    return systemPrompt.some(b => typeof b === 'string' && MARKER.test(b)) ? systemPrompt : [...systemPrompt, line];
   }
   const text = typeof systemPrompt === 'string' ? systemPrompt : '';
-  return text.includes(MARKER) ? systemPrompt : text ? `${text}\n\n${line}` : line;
+  return MARKER.test(text) ? systemPrompt : text ? `${text}\n\n${line}` : line;
 }
 
 const HEADER = /^\[(.+)#[0-9A-Fa-f]{4}\]\s*$/;

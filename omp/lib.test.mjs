@@ -20,6 +20,16 @@ test('withContext leaves a prompt that already has a context line unchanged', ()
   assert.equal(withContext(str, L), str);
 });
 
+test('withContext still adds the line when a block only mentions the marker in prose', () => {
+  const prose = 'Skills read the line starting `Qualflare context:` that the integration provides.';
+  assert.deepEqual(withContext(['a', prose], L), ['a', prose, L]);
+  assert.equal(withContext(`base\n${prose}`, L), `base\n${prose}\n\n${L}`);
+  // A real line anywhere in a multi-line block or string still counts.
+  const block = `intro\n${L}\nmore`;
+  assert.deepEqual(withContext([block], L), [block]);
+  assert.equal(withContext(block, L), block);
+});
+
 test('editsFromPatch reads every [PATH#TAG] header', () => {
   const edits = editsFromPatch('[src/a.ts#A1B2]\nPUT 3.=3:\n+const x = 2;\n[src/b.ts#3C4D]\nPUT >2:\n+one\n+two');
   assert.deepEqual(edits, [

@@ -10,13 +10,23 @@ argument-hint: "[--all] [optional file glob or path]"
 allowed-tools: Read Write Edit Glob Bash(git diff:*) Bash(git status:*) Bash(grep:*)
 ---
 
+## Paths and arguments
+
+Resolve these once, before Step 1, and use the absolute values everywhere below. Quote them in shell commands.
+
+- **Qualflare context:** the line starting `Qualflare context:` that this session's Qualflare integration provides. Its JSON has `project_root`, `qualflare_root`, `instructions_file` and `invoke`.
+- `<project-root>`: `project_root` from the context. Without a context line: the nearest directory, from the current working directory up to the top of its Git worktree, that contains `.qualflare/test-state.md`; otherwise the current working directory.
+- `<qualflare-root>`: `qualflare_root` from the context. Without a context line: the directory two levels above this `SKILL.md` after resolving symlinks (`realpath`). Your host may show this skill's symlink path or its target; both resolve to the same install.
+- Skills below are written as `/` plus the full skill name, e.g. `/qf-cover`. When telling the user how to run one, take the context's `invoke` pattern and replace `<name>` with the full skill name: `$<name>` becomes `$qf-cover`, `@<name>` becomes `@qf-cover`, `/skill:<name>` becomes `/skill:qf-cover`. If the pattern starts with `@`, tell them to pick the skill from the `@` list (typing the name alone does not load it), e.g. "pick @qf-cover from the @ list". Without a context line, keep the `/qf-cover` form.
+- If this text still contains a literal dollar-sign `ARGUMENTS` placeholder, it means the text the user typed after the skill name (empty if none).
+
 You are executing the `qf-cover` skill. Follow every step below in order. Do not skip steps or reorder them.
 
 ---
 
 ## Step 1 — Read test state
 
-Read the file at `${CLAUDE_PROJECT_DIR}/.qualflare/test-state.md`.
+Read the file at `<project-root>/.qualflare/test-state.md`.
 
 If the file does not exist, stop immediately and tell the user:
 
@@ -364,11 +374,11 @@ Choose the framework based on the slugs extracted in Step 1 and the source file'
 
 ## Step 7 — Refresh file counts and suggest next step
 
-After writing test files, silently update the file counts in `${CLAUDE_PROJECT_DIR}/.qualflare/test-state.md` for each (package, slug) pair touched in Step 6.
+After writing test files, silently update the file counts in `<project-root>/.qualflare/test-state.md` for each (package, slug) pair touched in Step 6.
 
 For each touched (package, slug):
 
-1. Read the glob patterns for the slug from `${CLAUDE_PLUGIN_ROOT}/skills/qf-init/references/framework-slugs.md`. Locate the "Test-File Globs Per Slug" table and extract the patterns for this slug.
+1. Read the glob patterns for the slug from `<qualflare-root>/skills/qf-init/references/framework-slugs.md`. Locate the "Test-File Globs Per Slug" table and extract the patterns for this slug.
 2. Run Glob using those patterns, scoped to the `Top-level paths` from the matching row in `## Frameworks in use`. Exclude results under `node_modules/`, `vendor/`, `dist/`, `build/`, `.next/`, `.git/`, `__pycache__/`.
 3. Count unique matches. Use the Edit tool to update the `File count` value in that row — use the **exact raw line bytes from the file** as `old_string`, replacing only the count number.
 

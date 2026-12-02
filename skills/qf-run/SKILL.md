@@ -9,11 +9,19 @@ argument-hint: "[framework-slug | package/path | report-path [slug]]"
 allowed-tools: Read Glob Bash(qf:*) Bash(mkdir:*) Bash(rm -f:*) Bash(rm -rf:*) Bash(find:*) Bash(npm:*) Bash(pnpm:*) Bash(yarn:*) Bash(go test:*) Bash(python:*) Bash(pytest:*) Bash(jest:*) Bash(vitest:*) Bash(playwright:*) Bash(cypress:*) Bash(bundle:*) Bash(rspec:*) Bash(phpunit:*) Bash(mvn:*) Bash(gradle:*) Bash(npx:*) Bash(PLAYWRIGHT_JSON_OUTPUT_FILE=* npx playwright test *) Bash(cd:*) Bash(cp:*) Bash(git:*)
 ---
 
-Paths below use `${CLAUDE_PROJECT_DIR}`, which Claude Code replaces with the absolute project root when it loads this skill. The Bash tool does not have a `CLAUDE_PROJECT_DIR` variable, so always run the paths exactly as written here (already expanded), in double quotes.
+## Paths and arguments
+
+Resolve these once, before Step 1, and use the absolute values everywhere below. Quote them in shell commands.
+
+- **Qualflare context:** the line starting `Qualflare context:` that this session's Qualflare integration provides. Its JSON has `project_root`, `qualflare_root`, `instructions_file` and `invoke`.
+- `<project-root>`: `project_root` from the context. Without a context line: the nearest directory, from the current working directory up to the top of its Git worktree, that contains `.qualflare/test-state.md`; otherwise the current working directory.
+- `<qualflare-root>`: `qualflare_root` from the context. Without a context line: the directory two levels above this `SKILL.md` after resolving symlinks (`realpath`). Your host may show this skill's symlink path or its target; both resolve to the same install.
+- Skills below are written as `/` plus the full skill name, e.g. `/qf-cover`. When telling the user how to run one, take the context's `invoke` pattern and replace `<name>` with the full skill name: `$<name>` becomes `$qf-cover`, `@<name>` becomes `@qf-cover`, `/skill:<name>` becomes `/skill:qf-cover`. If the pattern starts with `@`, tell them to pick the skill from the `@` list (typing the name alone does not load it), e.g. "pick @qf-cover from the @ list". Without a context line, keep the `/qf-cover` form.
+- If this text still contains a literal dollar-sign `ARGUMENTS` placeholder, it means the text the user typed after the skill name (empty if none).
 
 ## Step 1 — Read test state and build work queue
 
-Read `${CLAUDE_PROJECT_DIR}/.qualflare/test-state.md`.
+Read `<project-root>/.qualflare/test-state.md`.
 
 If the file does not exist, tell the user:
 > "No Qualflare state file found. Please run `/qf-init` first to set up the integration, then re-run `/qf-run`."
@@ -28,17 +36,17 @@ Stop here — do not proceed without the state file.
 ```
 [{ package, identifier, slug, cwd }]
 ```
-Where `cwd` = `${CLAUDE_PROJECT_DIR}` for `(root)`, or `${CLAUDE_PROJECT_DIR}/<package-path>` for named packages.
+Where `cwd` = `<project-root>` for `(root)`, or `<project-root>/<package-path>` for named packages.
 
 **Interpret `$ARGUMENTS`** — check these rules in order and use the first that matches:
 
 1. `$ARGUMENTS` is empty → no filtering; run the full queue.
 2. The first token is **exactly** a slug in the `Slug` column of `## Frameworks in use` → slug filter: keep only items whose `slug` matches. Check this **before** any path matching: in a standard Cypress project `cypress` is also the `./cypress` directory, and `/qf-run cypress` means "run Cypress", not "upload that directory".
 3. The first token is a package path, or a prefix of one, from `## Packages` → package filter: keep only queue items whose `package` starts with it. If a second token is present, it is a slug: also keep only items whose `slug` matches.
-4. The first token is clearly a report → **report-upload mode**. Go to "Report-upload mode" below and skip Step 2. A token is clearly a report when it is (paths relative to `${CLAUDE_PROJECT_DIR}` or absolute; check with Read or Glob):
+4. The first token is clearly a report → **report-upload mode**. Go to "Report-upload mode" below and skip Step 2. A token is clearly a report when it is (paths relative to `<project-root>` or absolute; check with Read or Glob):
    - an existing **file**, or
    - a **glob** that matches at least one file, or
-   - an existing **directory** *and* a second token that is a slug listed in `${CLAUDE_PLUGIN_ROOT}/skills/qf-init/references/framework-slugs.md`. For a directory without that second token, ask first: "`<token>` is a directory. Upload the reports inside it to Qualflare? If so, which framework produced them?" — and enter report-upload mode only if the user confirms.
+   - an existing **directory** *and* a second token that is a slug listed in `<qualflare-root>/skills/qf-init/references/framework-slugs.md`. For a directory without that second token, ask first: "`<token>` is a directory. Upload the reports inside it to Qualflare? If so, which framework produced them?" — and enter report-upload mode only if the user confirms.
 5. Otherwise the first token is a framework slug: keep only items whose `slug` matches.
 
 If the filtered queue is empty, tell the user:
@@ -50,15 +58,15 @@ Then stop.
 
 Use this mode to upload a report that `/qf-run` has no runner command for (see "Frameworks without a runner command" in Step 2), or any report the user already has.
 
-1. **Slug.** If a second token is present and it is a slug listed in `${CLAUDE_PLUGIN_ROOT}/skills/qf-init/references/framework-slugs.md`, use it. Otherwise run `qf validate "<report-path>"` — for a directory or glob, pass the matching files instead, because `qf validate` does not expand them itself. It parses locally, needs no login, and prints `valid (<slug>, N tests)` for each file it recognises and propose the detected slug to the user. Ask the user to confirm or correct the slug before uploading.
-2. **Identifier.** If `## Packages` has one row, use its identifier. Otherwise use the row whose `Path` is the longest prefix of the report's path relative to `${CLAUDE_PROJECT_DIR}`. If none matches, list the identifiers from `## Packages` and ask the user which project the report belongs to.
+1. **Slug.** If a second token is present and it is a slug listed in `<qualflare-root>/skills/qf-init/references/framework-slugs.md`, use it. Otherwise run `qf validate "<report-path>"` — for a directory or glob, pass the matching files instead, because `qf validate` does not expand them itself. It parses locally, needs no login, and prints `valid (<slug>, N tests)` for each file it recognises and propose the detected slug to the user. Ask the user to confirm or correct the slug before uploading.
+2. **Identifier.** If `## Packages` has one row, use its identifier. Otherwise use the row whose `Path` is the longest prefix of the report's path relative to `<project-root>`. If none matches, list the identifiers from `## Packages` and ask the user which project the report belongs to.
 3. **Upload.** Build a one-item upload list `{ package, identifier, slug, resultPath: <report-path> }` and continue at Step 3. For a directory of JSON reports pass the directory itself (the CLI uploads every `*.json` directly inside it). For a directory of XML reports pass a quoted glob such as `"<dir>/*.xml"` (the CLI expands globs itself). In Step 4, print only the upload outcome for this report — there are no pass/fail counts from a run.
 
 ---
 
 ## Step 2 — Run tests per package/framework
 
-In this step, `<R>` stands for `${CLAUDE_PROJECT_DIR}/.qualflare/results/<package-dir>`, where `<package-dir>` is:
+In this step, `<R>` stands for `<project-root>/.qualflare/results/<package-dir>`, where `<package-dir>` is:
 - `root` when the package path is `(root)`
 - The package path verbatim for named packages (e.g., `packages/web`), creating nested subdirs like `.qualflare/results/packages/web/`
 

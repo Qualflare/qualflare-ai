@@ -21,7 +21,7 @@ Current portability obstacles:
 - Release verification currently omits omp tests although the package test script includes them. New adapters must be included in the actual release gate.
 
 Proposed release baseline:
-- Codex CLI 0.172.0 (current GitHub release observed during planning).
+- Codex CLI: tested with 0.172.0–0.173.0 (0.172.0 was the release observed during planning; Codex's managed app-server self-updates, so no single exact version is claimed).
 - OpenCode 2.4.3 (current v2 release observed during planning). The default website describes v2, while `opencode-ai@latest` and GitHub's `/releases/latest` still identify v1.19.6. Do not install or test an unqualified npm `latest` and mistake it for v2.
 - Keep the existing Node >=20 requirement for shared helpers and command hooks. Use the SDK/runtime required by the pinned OpenCode v2 release for its adapter.
 - macOS and Linux local workflows are the initial native acceptance targets. Do not claim Windows, hosted Codex, IDE, or desktop parity without exercising that surface; document the tested matrix rather than inferring it from shared files.
@@ -90,6 +90,7 @@ Use the OpenCode v2 plugin API (`@opencode/plugin`, `Plugin.define`), not v1's `
 - Register the shared skills through the native skill registry. Reference the installed package's real skill paths and bundle all required reference files.
 - Resolve context from the affected session, not blindly from `ctx.location`, which describes a plugin instance rather than every event's session.
 - Use native context and successful tool/session events to maintain per-session state and emit a passive reminder. Use a native presentation integration if required; do not simulate notifications by inserting an assistant/user message or generating a new turn.
+- Accepted limitation: the in-memory edit list is lost when OpenCode unloads an idle plugin (after 1 hour) or its service restarts, so the reminder forgets earlier edits.
 - Dispose registrations/subscriptions during unload; reloads and duplicate configuration must not multiply reminders.
 - Use the host's supported local/Git package installation mechanism and versioned upgrades. Do not require a new npm publication if GitHub release installation works with the installed-package tests.
 

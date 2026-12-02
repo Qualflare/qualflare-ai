@@ -1,22 +1,13 @@
 #!/usr/bin/env node
 // Codex hook adapter: SessionStart context, apply_patch edit tracking, Stop reminder.
 // Reminders are passive: never blocks, never exits 2, never sends a prompt.
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nudgeMessage } from '../hooks/classify.mjs';
 import { editsFromApplyPatch } from '../lib/edits.mjs';
-import { invocation, resolveProjectRoot, sessionStartOutput } from '../lib/context.mjs';
+import { stopHookEnabled } from '../lib/config.mjs';
+import { invocation, sessionStartOutput } from '../lib/context.mjs';
 import { defaultStateDir, openStore } from './state.mjs';
-
-function stopHookEnabled(cwd) {
-  try {
-    const config = JSON.parse(readFileSync(resolve(resolveProjectRoot(cwd).projectRoot, '.qualflare', 'config.json'), 'utf8'));
-    return config?.stopHookEnabled === true;
-  } catch {
-    return false;
-  }
-}
 
 /** @returns {object|null} stdout JSON, or null for no output */
 export function handle(input, { env = process.env, now = Date.now } = {}) {

@@ -10,6 +10,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { frontmatter } from '../lib/frontmatter.mjs';
+
+export { frontmatter };
 
 // The report format each CLI parser reads, for every slug /qf-run has a runner
 // command for. Source: qualflare-cli internal/adapters/parsers — unit/jest,
@@ -61,17 +64,6 @@ function listMarkdown(root) {
     walk(base);
   }
   return out;
-}
-
-export function frontmatter(text) {
-  const m = /^---\n([\s\S]*?)\n---/.exec(text);
-  if (!m) return {};
-  const fm = {};
-  for (const line of m[1].split('\n')) {
-    const kv = /^([A-Za-z-]+):\s*(.*)$/.exec(line);
-    if (kv) fm[kv[1]] = kv[2].replace(/^["']|["']$/g, '');
-  }
-  return fm;
 }
 
 function lineOf(text, index) {

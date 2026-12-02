@@ -50,4 +50,11 @@ After a run, update the affected rows in `docs/host-contracts.md`: set the confi
 
 ## Checks Task 7 adds
 
-Task 7 adds its end-to-end OpenCode checks here for you to run with the real plugin installed (`node bin/qualflare-ai.mjs install --host opencode` inside an `enter.sh` environment, then restart OpenCode's service): the eight skills are listed once in the `@` list (also with the Codex install present, where the `~/.agents/skills` entries win), the context line is visible, a toast appears after a qualifying edit with both model families (`write`/`edit` and GPT-5+ `patch`), and none appears after a failed edit, after a compaction with no edits, or with the config off. The toast must be visibly confirmed there (O9).
+Run these with the real plugin installed (`node bin/qualflare-ai.mjs install --host opencode` inside an `enter.sh` environment), then restart OpenCode's service (it is detached and survives TUI restarts). Do not run them from an agent.
+
+1. Skills: the `@` list shows the eight skills (`qf-cover`, `qf-doctor`, `qf-fix`, `qf-hook`, `qf-init`, `qf-run`, `qf-state`, `qf-update`) once each. Repeat with the Codex install present: the `~/.agents/skills` entries win, and each must still resolve to the install.
+2. Picking `@qf-state` from the `@` list (or `/skills`) runs it and reports the project state.
+3. Context line: ask the model for `project_root` from its Qualflare context; it answers with the session directory. Run a manual compaction and ask again: the line is still present.
+4. Enable the reminder (`/qf-hook on`, or `"stopHookEnabled": true` in `.qualflare/config.json`). With a non-GPT model (`write`/`edit`), then with a GPT-5+ model (`patch`), create a source file under `src/` without a test. A toast reading "Qualflare: N source file(s) changed without test updates. Run @qf-cover (pick it from the @ list) to add coverage." must be visibly seen (O9, R12). The same edit set must not toast twice.
+5. No toast: after a failed edit (for example `edit` with an `oldString` that is not in the file), after a compaction in a session with no edits, and with `stopHookEnabled` off or absent.
+6. A nested package (cd into a subdirectory of an initialized project) still sees the root config and context.

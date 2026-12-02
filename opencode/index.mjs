@@ -16,10 +16,9 @@ export default {
       if (dirs.has(sessionID)) return dirs.get(sessionID);
       let dir;
       try {
-        dir = (await ctx.session.get({ sessionID })).location.directory;
-      } catch {
-        return ctx.location.directory; // not cached: retry next time
-      }
+        dir = (await ctx.session.get({ sessionID }))?.location?.directory;
+      } catch { /* below */ }
+      if (typeof dir !== 'string' || !dir) return ctx.location.directory; // not cached: retry next time
       dirs.set(sessionID, dir);
       return dir;
     };
@@ -66,8 +65,10 @@ export default {
 
     return () => {
       abort.abort();
+      // dispose() and sub.return() run now but may be async: neither a throw nor a
+      // rejection may reach the long-lived service (an unhandled rejection can kill it).
       for (const r of registrations) {
-        try { r?.dispose?.(); } catch {}
+        try { Promise.resolve(r?.dispose?.()).catch(() => {}); } catch {}
       }
     };
   },

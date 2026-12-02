@@ -2,15 +2,12 @@
   "id": "evt_019ad5e3c4f1Tg7HmQ2xNw5ZaR",
   "created": 1764581455123,
   "type": "session.execution.succeeded",
+  "data": {
+    "sessionID": "ses_fe52b3a1c09dQm8KpX2vLs4WtZ"
+  },
   "durable": {
     "aggregateID": "ses_fe52b3a1c09dQm8KpX2vLs4WtZ",
     "seq": 42,
     "version": 1
-  },
-  "location": {
-    "directory": "/home/dev/shop"
-  },
-  "data": {
-    "sessionID": "ses_fe52b3a1c09dQm8KpX2vLs4WtZ"
   }
 }

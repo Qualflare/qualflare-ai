@@ -145,7 +145,7 @@ Focused automated coverage:
 Real host smoke acceptance:
 - All seven existing workflows plus hook toggle discoverable and invoked using host-native syntax.
 - Test-state context remains usable after a fresh session and compaction/resume.
-- A tiny fixture follows generate -> run -> inspect/fix -> rerun. Real upload proof uses an explicitly designated disposable Qualflare project, never production or an invented success response.
+- A tiny fixture follows generate -> run -> inspect/fix -> rerun. Real upload proof uses an explicitly designated disposable Qualflare project (a throwaway project on the production service is allowed; never an existing project with real data), never an invented success response.
 - Reminder appears once for a qualifying edit set, stays off when disabled, and never continues the agent or triggers an upload.
 - Existing Claude Code and omp installation/commands still work.
 - A version and surface is advertised only after its smoke test passes.

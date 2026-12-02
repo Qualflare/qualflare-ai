@@ -25,7 +25,7 @@ Proposed release baseline:
 - OpenCode 2.4.3 (current v2 release observed during planning). The default website describes v2, while `opencode-ai@latest` and GitHub's `/releases/latest` still identify v1.19.6. Do not install or test an unqualified npm `latest` and mistake it for v2.
 - Keep the existing Node >=20 requirement for shared helpers and command hooks. Use the SDK/runtime required by the pinned OpenCode v2 release for its adapter.
 - macOS and Linux local workflows are the initial native acceptance targets. Do not claim Windows, hosted Codex, IDE, or desktop parity without exercising that surface; document the tested matrix rather than inferring it from shared files.
-- OpenCode v1 is not silently supported through a v2 plugin. Document the v2 requirement and fail clearly on an incompatible host.
+- OpenCode v1 is not silently supported through a v2 plugin. Document the v2 requirement and fail clearly on an incompatible host: the installer stops with "OpenCode 2.x required" when an `opencode` on `PATH` reports a major version below 2, and without one it installs and prints the v2 requirement.
 
 ## Architecture options
 
@@ -102,8 +102,8 @@ Provide explicit host-specific installation instructions and a Codex registratio
 
 - Install from a versioned package/release; avoid mutable-branch installs in the recommended instructions.
 - Keep a record of Qualflare-owned installed paths/registration entries. Reinstallation is idempotent.
-- Detect conflicting skill names or user-edited installed files; stop with an actionable message rather than overwrite them.
-- Preserve existing Codex hook groups and OpenCode plugins, including user formatting where configuration is edited.
+- Detect conflicting skill names or user-edited installed files; stop with an actionable message rather than overwrite them. (`install.json` records a sha256 per installed file; an upgrade, reinstall or uninstall that would delete or reuse an edited file stops before any write.)
+- Preserve existing Codex hook groups and OpenCode plugins, including user formatting where configuration is edited. For `hooks.json` this means the file's own indentation and trailing newline (ruling 2026-12-02: preserving every byte of a JSON file would need a concrete syntax tree); a backup is written before every rewrite.
 - Updates refresh only owned assets and preserve project test state, identifiers and hook preference. Hook definition/script changes require host trust review again.
 - Uninstall removes only owned registrations and assets. It does not remove `.qualflare`, credentials, or unrelated instructions.
 - Keep version metadata aligned across Claude marketplace, plugin manifests and OpenCode package exports. Release validation must include all adapters.
@@ -157,7 +157,7 @@ Found while reading current `main` (0006110) and host documentation during plann
 - **One context line replaces placeholder substitution.** Every host adapter (Claude Code `SessionStart` hook, Codex `SessionStart` hook, omp `before_agent_start`, OpenCode `session.hook("context")`) emits the same `Qualflare context: {json}` line built by `lib/context.mjs`. Skills read `project_root`, `qualflare_root`, `instructions_file` and `invoke` from it, with a deterministic fallback when absent. omp's message rewriting of `${CLAUDE_*}` is removed.
 - **Codex CLI cannot install plugins from a marketplace.** `codex plugin marketplace add` registers a catalog; installation is done in the ChatGPT desktop app. The CLI path is therefore user skills (`~/.agents/skills`, symlinks followed) plus user hooks (`$CODEX_HOME/hooks.json`), as designed.
 - **Hook command paths are versioned.** Codex trusts a hook definition by hash; pointing commands at the versioned install directory makes every update require `/hooks` review again, matching the requirement that changed hook code be re-reviewed.
-- **`hooks.json` formatting.** Codex's user hooks file is rewritten as 2-space JSON after merging; content outside Qualflare-owned groups is preserved semantically, not byte-for-byte, and a timestamped backup is written first. Files that are not valid JSON are left untouched and installation stops.
+- **`hooks.json` formatting.** Codex's user hooks file is rewritten after merging with the file's own indentation and trailing newline (2-space JSON for a new file); content outside Qualflare-owned groups is preserved semantically, not byte-for-byte, and a timestamped backup is written first. Files that are not valid JSON are left untouched and installation stops.
 - **OpenCode reminder delivery.** Server plugins cannot show UI. The server part records successful edits from `tool.hook("execute.after")` and serves a `reminder` RPC method; the TUI part calls it on `session.execution.succeeded` and shows `ui.toast`. OpenCode Desktop (GUI part) is out of scope.
 - **OpenCode skill duplicates.** OpenCode also discovers `~/.agents/skills` and `~/.claude/skills`. The OpenCode plugin registers skills with `ctx.skill.transform`. Disk skills load after user plugins, so a same-ID disk skill (foreign, or Qualflare's own Codex symlink) replaces the plugin's entry and a foreign skill is never overwritten (`docs/host-contracts.md` O6, R7).
 - **OpenCode installation without config edits.** OpenCode discovers plugin package directories under `~/.config/opencode/plugins/`; the installer links the versioned package there instead of editing `opencode.jsonc`.

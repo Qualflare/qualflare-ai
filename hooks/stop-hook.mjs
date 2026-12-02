@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-import { createReadStream, readFileSync } from 'fs';
+import { createReadStream } from 'fs';
 import { createInterface } from 'readline';
-import { resolve } from 'path';
 import { nudgeMessage } from './classify.mjs';
+import { stopHookEnabled } from '../lib/config.mjs';
 
 try {
   // 1. Read stdin
@@ -14,11 +14,9 @@ try {
 
   if (!transcript_path || !cwd) process.exit(0);
 
-  // 2. Read config — exit silently if missing or stopHookEnabled !== true
-  const configPath = resolve(cwd, '.qualflare', 'config.json');
-  let config;
-  try { config = JSON.parse(readFileSync(configPath, 'utf8')); } catch { process.exit(0); }
-  if (config.stopHookEnabled !== true) process.exit(0);
+  // 2. Read config at the resolved project root (where /qf-hook and /qf-init write it) —
+  //    exit silently if missing or stopHookEnabled !== true
+  if (!stopHookEnabled(cwd)) process.exit(0);
 
   const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 

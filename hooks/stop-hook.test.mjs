@@ -407,3 +407,25 @@ test('Test 24: single-line Edit with trailing newline is trivial (trimEnd fix)',
     cleanup();
   }
 });
+
+test('config is read at the resolved project root when the session starts in a subdirectory', () => {
+  const { projectDir, transcriptPath, cleanup } = makeWorkspace();
+  try {
+    // An initialized Git repo; the session's cwd is a nested package.
+    mkdirSync(join(projectDir, '.git'), { recursive: true });
+    writeConfig(projectDir, { version: 1, stopHookEnabled: true });
+    writeFileSync(join(projectDir, '.qualflare', 'test-state.md'), '# state\n');
+    const sub = join(projectDir, 'packages', 'api');
+    // A stale 0.22.0-era config in the subdirectory (no test-state.md) must not win.
+    writeConfig(sub, { version: 1, stopHookEnabled: false });
+    writeTranscript(transcriptPath, [{ name: 'Edit', filePath: 'src/foo.ts' }]);
+    const { parsed } = runHook({ transcriptPath, projectDir: sub });
+    assert.match(parsed?.systemMessage ?? '', /1 source file\(s\)/);
+
+    writeConfig(projectDir, { version: 1, stopHookEnabled: false });
+    writeConfig(sub, { version: 1, stopHookEnabled: true });
+    assert.equal(runHook({ transcriptPath, projectDir: sub }).stdout, '');
+  } finally {
+    cleanup();
+  }
+});

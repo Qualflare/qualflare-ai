@@ -6,9 +6,8 @@
 // 2. The end-of-session nudge to run /skill:qf-cover (Claude Code: the Stop
 //    hook in hooks/), on the same rules (hooks/classify.mjs).
 
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { nudgeMessage } from '../hooks/classify.mjs';
+import { stopHookEnabled } from '../lib/config.mjs';
 import { contextLine, invocation } from '../lib/context.mjs';
 import { editsFromMessages, withContext } from './lib.mjs';
 
@@ -23,8 +22,8 @@ export default function qualflare(pi) {
   let lastNudge = null;
   pi.on('session_stop', (event, ctx) => {
     try {
-      const config = JSON.parse(readFileSync(resolve(ctx.cwd, '.qualflare', 'config.json'), 'utf8'));
-      if (config.stopHookEnabled !== true) return;
+      // Read at the resolved project root, where /skill:qf-hook writes it.
+      if (!stopHookEnabled(ctx.cwd)) return;
       const message = nudgeMessage(editsFromMessages(event.messages), invocation('omp', 'qf-cover'));
       // Once per change set: a later stop with the same edits stays quiet.
       if (!message || message === lastNudge) return;

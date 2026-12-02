@@ -141,6 +141,26 @@ export function checkHostPlaceholders({ files }) {
   return out;
 }
 
+// Hosts list skills by their frontmatter description (OpenCode's @ picker, Codex's
+// skill catalog), and the model picks a skill by it. A description that parses to
+// nothing, or to a bare `>`/`|` because a parser missed a block scalar, hides the skill.
+export function checkSkillDescription({ files }) {
+  const out = [];
+  for (const f of files) {
+    if (!/(?:^|\/)skills\/[^/]+\/SKILL\.md$/.test(f.rel.replaceAll('\\', '/'))) continue;
+    const description = (frontmatter(f.text).description ?? '').trim();
+    if (!description || /^[>|][1-9]?[-+]?[1-9]?$/.test(description)) {
+      out.push({
+        check: 'skill-description',
+        file: f.rel,
+        line: 1,
+        message: 'SKILL.md frontmatter needs a non-empty `description` (one line, or a `>` folded block)',
+      });
+    }
+  }
+  return out;
+}
+
 // Every SKILL.md starts (right after its frontmatter) with the shared preamble.
 export function checkPathsPreamble({ files }) {
   const out = [];
@@ -510,6 +530,7 @@ export const CHECKS = [
   checkCommandShadowsSkill,
   checkHostPlaceholders,
   checkPathsPreamble,
+  checkSkillDescription,
   checkTokenHandling,
   checkResultFormats,
   checkUnsupportedRunnerFlags,

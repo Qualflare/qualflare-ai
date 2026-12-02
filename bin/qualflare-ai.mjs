@@ -48,9 +48,10 @@ export async function main(argv, {
         : `qualflare-ai ${version} is already installed for ${args.host}; nothing changed.`]);
       print(notices);
     } else {
-      const { changes } = await uninstall({ host: args.host, env, now, platform });
+      const { changes, notices } = await uninstall({ host: args.host, env, now, platform });
       print(changes);
       print([changes.length ? `Uninstalled qualflare-ai from ${args.host}.` : `qualflare-ai is not installed for ${args.host}; nothing changed.`]);
+      print(notices);
     }
     return 0;
   } catch (err) {

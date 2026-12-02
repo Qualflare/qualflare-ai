@@ -41,7 +41,9 @@ OPENCODE_INVOKE = "@<name>"   # O8, e.g. "@qf-cover" PICKED from the @ completio
 
 `OPENCODE_INVOKE` is the pattern, but typing `@qf-cover` without picking it from the completion sends plain text and attaches no skill (O8, live). User-facing OpenCode text (docs, the reminder toast, skill output that tells the user what to run) must say to pick the skill from the `@` list, e.g. "pick @qf-cover from the @ list".
 
-Existing hosts, unchanged: Claude Code `/qf-<name>` (plugin-namespaced form `/qualflare:qf-<name>` also works), omp `/skill:<name>` (M2).
+Existing hosts, unchanged: Claude Code `/<name>` (plugin-namespaced form `/qualflare:<name>` also works), omp `/skill:<name>` (M2).
+
+In every pattern `<name>` is the **full skill name** (e.g. `qf-cover`): `/qf-cover`, `/skill:qf-cover`, `$qf-cover`, `@qf-cover`.
 
 ## Codex answers (C1–C7)
 
@@ -111,7 +113,7 @@ Rulings made at the gate between Task 1 and Task 2 (2026-12-02), after the live 
 | R4 | **OpenCode TUI routes the reminder RPC to the session's Location:** `context.client.rpc(QualflareRpc).reminder({ sessionID }, { location })` with `location = event.location ?? context.data.session.get(sessionID)?.location`. `session.execution.succeeded` has no `location`; without it the call reaches `$HOME` and fails. Plugin instances are per Location. TUI `context.location` is `null` at setup. | O3, O5 | Task 7 TUI interface |
 | R5 | **OpenCode edit events:** `write` `{ path, content }`, `edit` `{ path, oldString, newString }`, `patch` `{ patchText }` (reuse `editsFromApplyPatch`); paths relative to the session directory. GPT-5+ models only produce `patch`, other models only `edit`/`write`: tests cover both. Failed calls fire with `status: "error"` and `patchText` still names files, so edits are read only when `status === "completed"`. Hook callbacks catch everything. `result.metadata.files[]` is informational; `input` is the source of truth. | O4 | Task 7 `editsFromToolEvent`, server hooks and Step 1 |
 | R6 | **Permission decline is source only:** untestable with default permissions. `status !== "completed"` → `[]` covers it whether or not the event fires. No decline test. | O4 | Task 7 `editsFromToolEvent` |
-| R7 | **`registerSkills` = option (a):** `editor.add` for all eight skills with the **absolute** path of the installed `skills/qf-*/SKILL.md` (the Base directory line is its dirname) and the body **without** frontmatter. A same-ID disk skill silently wins; accepted. No update/leave-existing rules, no `isQualflareSkill`, no test expecting the transform to see disk skills. | O6 | Task 7 `registerSkills` and Step 1; Review Focus 2 |
+| R7 | **`registerSkills` = option (a):** `editor.add` for all eight skills with the **absolute** path of the installed `skills/qf-*/SKILL.md` (the Base directory line is its dirname) and the body **without** frontmatter. A same-ID disk skill silently wins; accepted. No update/leave-existing rules, no `isQualflareSkill`, no test expecting the transform to see disk skills. | O6 | Task 7 `loadSkills` (produces the path and content), `registerSkills` and Step 1; Review Focus 2 |
 | R8 | **OpenCode skills must be picked** from the `@` list or `/skills`; typed `@qf-run` alone attaches nothing. `OPENCODE_INVOKE` stays `@<name>`; user-facing text says "pick @qf-cover from the @ list" (or equivalent). | O8 | Task 2 constants; Task 4 preamble; Task 7 reminder text; Task 8 README |
 | R9 | **Skill base directory differs by host:** Codex shows the symlink **target**, OpenCode the **symlink** path (`~/.agents/skills/qf-*`) for disk skills and the plugin-passed path for plugin skills. Both resolve to the install; the preamble works with either. | C1, O8 | Task 4 preamble |
 | R10 | **OpenCode lifecycle:** the server plugin unloads after 1 h idle and on service SIGTERM; per-session edits are lost then (known limitation, documented). `setup` must be idempotent. | live finding | Task 7 server interface; Task 8 README |

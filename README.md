@@ -37,7 +37,7 @@ That's it. `/qf-init` detects your tech stack, reads your package layout, derive
 
 ## What you can do
 
-Every skill runs from your agent's chat — no config files. The table uses Claude Code's `/qf-...` spelling; see the host sections below for how each host invokes them (`$qf-cover` in Codex, `@qf-cover` in OpenCode, `/skill:qf-cover` in omp).
+Every skill runs from your agent's chat — no config files. The table uses Claude Code's `/qf-...` spelling; see the host sections below for how each host invokes them (`$qualflare:qf-cover` in Codex, `@qf-cover` in OpenCode, `/skill:qf-cover` in omp).
 
 | Command | When to use it |
 |---------|----------------|
@@ -60,9 +60,11 @@ npx --yes github:Qualflare/qualflare-ai#v0.23.0 install --host codex
 
 The installer lists each hook it added. Codex does not run a hook until you trust it, so open Codex and review them in `/hooks` instead of accepting the one-keypress startup prompt blindly. Every upgrade changes the hook command, so Codex asks you to review again.
 
-Trust the hooks **before** you run `$qf-init`. Until they are trusted there is no Qualflare context in the session, and `$qf-init` falls back to writing `CLAUDE.md`, which Codex does not read. (`$qf-doctor` reports a "Session integration" warning when the context is missing.)
+Trust the hooks **before** you run `$qualflare:qf-init`. Until they are trusted there is no Qualflare context in the session, and `$qualflare:qf-init` falls back to writing `CLAUDE.md`, which Codex does not read. (`$qualflare:qf-doctor` reports a "Session integration" warning when the context is missing.)
 
-Invoke skills with a `$` mention: `$qf-init`, `$qf-cover`, `$qf-run`, `$qf-fix`, `$qf-doctor`, `$qf-update`, `$qf-state`, `$qf-hook on|off`. `$qf-init` writes its project instructions to `AGENTS.md`.
+Invoke skills with a `$` mention: `$qualflare:qf-init`, `$qualflare:qf-cover`, `$qualflare:qf-run`, `$qualflare:qf-fix`, `$qualflare:qf-doctor`, `$qualflare:qf-update`, `$qualflare:qf-state`, `$qualflare:qf-hook on|off`. Codex lists them under the plugin namespace `qualflare:` — type `$qf` and pick from the popup. `$qualflare:qf-init` writes its project instructions to `AGENTS.md`.
+
+Codex's default sandbox blocks network access, so the first upload in `$qualflare:qf-run` (`qf <identifier> collect`) needs you to approve running it outside the sandbox (or allow `qf` commands).
 
 | Action | Command |
 |--------|---------|
@@ -126,7 +128,7 @@ When enabled during `/qf-init`, a quiet nudge appears at the end of any session 
 🔍 Qualflare: 3 source file(s) changed without test updates. Run /qf-cover to add coverage.
 ```
 
-It only fires when something worth covering was changed — trivial edits, config files, and type definitions don't count. Toggle it any time with `/qf-hook off` (`$qf-hook off` in Codex; in OpenCode pick `@qf-hook` from the `@` list and type `off`; `/skill:qf-hook off` in omp).
+It only fires when something worth covering was changed — trivial edits, config files, and type definitions don't count. Toggle it any time with `/qf-hook off` (`$qualflare:qf-hook off` in Codex; in OpenCode pick `@qf-hook` from the `@` list and type `off`; `/skill:qf-hook off` in omp).
 
 The reminder is passive and off by default. It never blocks the session, sends a prompt, runs tests or uploads anything, and it only appears at the end of a turn or session in which you edited source files without touching tests. Codex and OpenCode track edits made through their own edit tools (Codex `apply_patch`; OpenCode `write`, `edit` and `patch`); the wording points at that host's own invocation.
 

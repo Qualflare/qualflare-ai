@@ -10,6 +10,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { frontmatter } from '../lib/frontmatter.mjs';
+import { isMain } from '../lib/main.mjs';
+
+export { frontmatter };
 
 // The report format each CLI parser reads, for every slug /qf-run has a runner
 // command for. Source: qualflare-cli internal/adapters/parsers — unit/jest,
@@ -63,17 +67,6 @@ function listMarkdown(root) {
   return out;
 }
 
-export function frontmatter(text) {
-  const m = /^---\n([\s\S]*?)\n---/.exec(text);
-  if (!m) return {};
-  const fm = {};
-  for (const line of m[1].split('\n')) {
-    const kv = /^([A-Za-z-]+):\s*(.*)$/.exec(line);
-    if (kv) fm[kv[1]] = kv[2].replace(/^["']|["']$/g, '');
-  }
-  return fm;
-}
-
 function lineOf(text, index) {
   return text.slice(0, index).split('\n').length;
 }
@@ -119,19 +112,90 @@ export function checkCommandShadowsSkill({ root }) {
   return out;
 }
 
-// $CLAUDE_PROJECT_DIR without braces is not substituted in skill text, and the
-// Bash tool has no such variable, so the path collapses to "/.qualflare/...".
-export function checkBareProjectDir({ files }) {
+export const PATHS_PREAMBLE = `## Paths and arguments
+
+Resolve these once, before Step 1, and use the absolute values everywhere below. Quote them in shell commands.
+
+- **Qualflare context:** the line starting \`Qualflare context:\` that this session's Qualflare integration provides. Its JSON has \`project_root\`, \`qualflare_root\`, \`instructions_file\` and \`invoke\`.
+- \`<project-root>\`: \`project_root\` from the context. Without a context line: the nearest directory, from the current working directory up to the top of its Git worktree, that contains \`.qualflare/test-state.md\`; otherwise the current working directory.
+- \`<qualflare-root>\`: \`qualflare_root\` from the context. Without a context line: the directory two levels above this \`SKILL.md\` after resolving symlinks (\`realpath\`). Your host may show this skill's symlink path or its target; both resolve to the same install.
+- Skills below are written as \`/\` plus the full skill name, e.g. \`/qf-cover\`. When telling the user how to run one, take the context's \`invoke\` pattern and replace \`<name>\` with the full skill name: \`$qualflare:<name>\` becomes \`$qualflare:qf-cover\`, \`@<name>\` becomes \`@qf-cover\`, \`/skill:<name>\` becomes \`/skill:qf-cover\`. If the pattern starts with \`@\`, tell them to pick the skill from the \`@\` list (typing the name alone does not load it), e.g. "pick @qf-cover from the @ list". Without a context line, keep the \`/qf-cover\` form.
+- If this text still contains a literal dollar-sign \`ARGUMENTS\` placeholder, it means the text the user typed after the skill name (empty if none).`;
+
+// Claude-only substitutions and wording: no host rewrites them any more, so a
+// skill that relies on them breaks on Codex, OpenCode and omp.
+export function checkHostPlaceholders({ files }) {
   const out = [];
   for (const f of files) {
-    each(/\$CLAUDE_PROJECT_DIR\b/, f.text, (m) => {
+    for (const re of [/\$\{?CLAUDE_(?:PROJECT_DIR|PLUGIN_ROOT)\}?/, /Claude Code session/]) {
+      each(re, f.text, (m) => {
+        out.push({
+          check: 'host-placeholder',
+          file: f.rel,
+          line: lineOf(f.text, m.index),
+          message: `"${m[0]}" is host-specific; use <project-root>/<qualflare-root> (see "Paths and arguments") or host-neutral wording`,
+        });
+      });
+    }
+  }
+  return out;
+}
+
+// Hosts list skills by their frontmatter description (OpenCode's @ picker, Codex's
+// skill catalog), and the model picks a skill by it. A description that parses to
+// nothing, or to a bare `>`/`|` because a parser missed a block scalar, hides the skill.
+export function checkSkillDescription({ files }) {
+  const out = [];
+  for (const f of files) {
+    if (!/(?:^|\/)skills\/[^/]+\/SKILL\.md$/.test(f.rel.replaceAll('\\', '/'))) continue;
+    const description = (frontmatter(f.text).description ?? '').trim();
+    if (!description || /^[>|][1-9]?[-+]?[1-9]?$/.test(description)) {
       out.push({
-        check: 'bare-project-dir',
+        check: 'skill-description',
         file: f.rel,
-        line: lineOf(f.text, m.index),
-        message: 'bare $CLAUDE_PROJECT_DIR is not substituted in skill text and is unset in the Bash tool; write ${CLAUDE_PROJECT_DIR}',
+        line: 1,
+        message: 'SKILL.md frontmatter needs a non-empty `description` (one line, or a `>` folded block)',
+      });
+    }
+  }
+  return out;
+}
+
+// The qf-init marker block lands in CLAUDE.md or AGENTS.md, and several hosts read
+// each file (Codex and OpenCode share AGENTS.md; Claude Code and omp share CLAUDE.md).
+// One host's invocation syntax there is wrong in the other, so the block names skills
+// only and each host's context line supplies the syntax at runtime.
+export function checkInstructionsBlockHostSyntax({ files }) {
+  const out = [];
+  for (const f of files) {
+    each(/^<!-- BEGIN qualflare-ai -->$[\s\S]*?^<!-- END qualflare-ai -->$/m, f.text, (block) => {
+      each(/<invoke:|(?:^|[^\w./-])(?:\/skill:|[/$@])qf-[a-z]+/m, block[0], (m) => {
+        out.push({
+          check: 'instructions-block-host-syntax',
+          file: f.rel,
+          line: lineOf(f.text, block.index + m.index),
+          message: `"${m[0].trim()}" in the instructions marker block is one host's syntax; name the skill (\`qf-cover\`) instead`,
+        });
       });
     });
+  }
+  return out;
+}
+
+// Every SKILL.md starts (right after its frontmatter) with the shared preamble.
+export function checkPathsPreamble({ files }) {
+  const out = [];
+  for (const f of files) {
+    if (!/(?:^|\/)skills\/[^/]+\/SKILL\.md$/.test(f.rel.replaceAll('\\', '/'))) continue;
+    const body = f.text.replace(/^---\n[\s\S]*?\n---\n/, '').replace(/^\s+/, '');
+    if (!body.startsWith(PATHS_PREAMBLE)) {
+      out.push({
+        check: 'paths-preamble',
+        file: f.rel,
+        line: 1,
+        message: 'SKILL.md must start, right after the frontmatter, with the exact shared "Paths and arguments" preamble (PATHS_PREAMBLE in scripts/check-skills.mjs)',
+      });
+    }
   }
   return out;
 }
@@ -485,7 +549,10 @@ export function checkResultRemovedBeforeRun({ root }) {
 
 export const CHECKS = [
   checkCommandShadowsSkill,
-  checkBareProjectDir,
+  checkHostPlaceholders,
+  checkPathsPreamble,
+  checkSkillDescription,
+  checkInstructionsBlockHostSyntax,
   checkTokenHandling,
   checkResultFormats,
   checkUnsupportedRunnerFlags,
@@ -505,7 +572,7 @@ export function checkPlugin(root) {
   return CHECKS.flatMap((c) => c({ root, files }));
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const root = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..'));
   const violations = checkPlugin(root);
   for (const v of violations) console.error(`${v.file}:${v.line}: [${v.check}] ${v.message}`);

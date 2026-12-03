@@ -1,0 +1,15 @@
+{
+  "session_id": "019adb4e-7c1a-7d42-9f3e-5b8c2a61d0e4",
+  "turn_id": "019adb4f-0b3c-7e85-a1d2-6c9f0e4b7a38",
+  "transcript_path": "/home/dev/.codex/sessions/2026/12/01/rollout-2026-12-01T09-30-12-019adb4e-7c1a-7d42-9f3e-5b8c2a61d0e4.jsonl",
+  "cwd": "/home/dev/shop",
+  "hook_event_name": "PostToolUse",
+  "model": "gpt-5-codex",
+  "permission_mode": "default",
+  "tool_name": "apply_patch",
+  "tool_input": {
+    "command": "*** Begin Patch\n*** Update File: src/cart.js\n@@\n-  return items.reduce((sum, item) => sum + item.price, 0);\n+  return items.reduce((sum, item) => sum + item.price * item.quantity, 0);\n*** End Patch"
+  },
+  "tool_response": "Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nM src/cart.js\n",
+  "tool_use_id": "exec-dc3e07e6-5e4f-4e6a-8fb2-a7fcec2aef8f"
+}

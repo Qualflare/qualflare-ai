@@ -76,3 +76,29 @@ test('invalid JSON on disk is reported, not thrown', () => {
 test('a frameworks list in the marketplace entry fails (unread by Claude Code, drifts silently)', () => {
   assert.match(errs(plugin(), market({ frameworks: ['jest'] })), /"frameworks" is not read by Claude Code/);
 });
+
+test('package.json version differing from plugin.json is flagged', () => {
+  assert.match(validateManifests(plugin(), market(), { version: '1.2.4' }).join('\n'), /package\.json: "version" "1\.2\.4" differs from plugin\.json version "1\.2\.3"/);
+  assert.match(validateManifests(plugin(), market(), {}).join('\n'), /package\.json: "version" is required/);
+  assert.deepEqual(validateManifests(plugin(), market(), { version: '1.2.3' }), []);
+});
+
+test('a missing exports or bin target is flagged', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'manifests-'));
+  try {
+    mkdirSync(path.join(dir, '.claude-plugin'));
+    mkdirSync(path.join(dir, 'bin'));
+    writeFileSync(path.join(dir, 'bin', 'cli.mjs'), '');
+    writeFileSync(path.join(dir, '.claude-plugin', 'plugin.json'), JSON.stringify(plugin()));
+    writeFileSync(path.join(dir, '.claude-plugin', 'marketplace.json'), JSON.stringify(market()));
+    const pkg = { version: '1.2.3', exports: { '.': './opencode/index.mjs' }, bin: { x: 'bin/cli.mjs', y: 'bin/gone.mjs' } };
+    writeFileSync(path.join(dir, 'package.json'), JSON.stringify(pkg));
+    const r = run(dir);
+    assert.equal(r.code, 1);
+    assert.match(r.err, /package\.json: exports\["\."\] target "\.\/opencode\/index\.mjs" does not exist/);
+    assert.match(r.err, /package\.json: bin\.y target "bin\/gone\.mjs" does not exist/);
+    assert.doesNotMatch(r.err, /bin\.x/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

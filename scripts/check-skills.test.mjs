@@ -1,11 +1,11 @@
 // Tests for scripts/check-skills.mjs. Run: node --test scripts/check-skills.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkPlugin } from './check-skills.mjs';
+import { PATHS_PREAMBLE, checkPlugin } from './check-skills.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -61,9 +61,44 @@ test('a command with no matching skill is fine', () => {
   assert.ok(!hits.includes('command-shadows-skill'));
 });
 
-test('bare $CLAUDE_PROJECT_DIR is flagged, braced is not', () => {
-  assert.ok(checksHit(plugin({ 'skills/a/SKILL.md': skill('a', 'mkdir -p $CLAUDE_PROJECT_DIR/.qualflare') })).includes('bare-project-dir'));
-  assert.ok(!checksHit(plugin({ 'skills/a/SKILL.md': skill('a', 'mkdir -p "${CLAUDE_PROJECT_DIR}/.qualflare"') })).includes('bare-project-dir'));
+test('a skill whose description is empty or a bare block indicator is flagged', () => {
+  const pre = (fm) => `---\nname: a\n${fm}---\n\n${PATHS_PREAMBLE}\n`;
+  for (const fm of ['', 'description: >\n', 'description: ""\n', 'description: |-\n\n']) {
+    assert.ok(checksHit(plugin({ 'skills/a/SKILL.md': pre(fm) })).includes('skill-description'), JSON.stringify(fm));
+  }
+  for (const fm of ['description: >\n  Folded\n  text.\n', 'description: "One line."\n']) {
+    assert.ok(!checksHit(plugin({ 'skills/a/SKILL.md': pre(fm) })).includes('skill-description'), JSON.stringify(fm));
+  }
+});
+
+test('host invocation syntax inside the instructions marker block is flagged', () => {
+  const block = (line) => `Write this:\n\n\`\`\`\n<!-- BEGIN qualflare-ai -->\n${line}\n<!-- END qualflare-ai -->\n\`\`\`\n\nTell the user to run /qf-cover.`;
+  for (const line of ['- Command: `<invoke:qf-cover>`', '- Run `$qf-run`', '- Run `/qf-fix`', '- pick @qf-cover', '- `/skill:qf-state`']) {
+    assert.ok(checksHit(plugin({ 'skills/a/SKILL.md': skill('a', block(line)) })).includes('instructions-block-host-syntax'), line);
+  }
+  // Skill names alone, and invocations outside the block, are fine.
+  assert.ok(!checksHit(plugin({ 'skills/a/SKILL.md': skill('a', block('- `qf-cover` — generate tests; read `.qualflare/test-state.md`')) })).includes('instructions-block-host-syntax'));
+});
+
+test('host placeholders in skills are flagged', () => {
+  for (const body of ['mkdir -p "${CLAUDE_PROJECT_DIR}/.qualflare"', 'cd $CLAUDE_PLUGIN_ROOT', 'After each Claude Code session it runs']) {
+    assert.ok(checksHit(plugin({ 'skills/a/SKILL.md': skill('a', body) })).includes('host-placeholder'), body);
+  }
+  assert.ok(!checksHit(plugin({ 'skills/a/SKILL.md': skill('a', 'mkdir -p "<project-root>/.qualflare"') })).includes('host-placeholder'));
+});
+
+test('a skill without the shared preamble is flagged', () => {
+  const ok = skill('a', PATHS_PREAMBLE);
+  assert.ok(!checksHit(plugin({ 'skills/a/SKILL.md': ok })).includes('paths-preamble'));
+  assert.ok(checksHit(plugin({ 'skills/a/SKILL.md': skill('a', 'Step 1') })).includes('paths-preamble'));
+  assert.ok(checksHit(plugin({ 'skills/a/SKILL.md': skill('a', `Intro\n\n${PATHS_PREAMBLE}`) })).includes('paths-preamble'));
+  assert.ok(checksHit(plugin({ 'skills/a/SKILL.md': skill('a', PATHS_PREAMBLE.replace('Quote them', 'Do not quote them')) })).includes('paths-preamble'));
+});
+
+test('every skill name has a SKILL.md and no command exists', () => {
+  assert.ok(!existsSync(join(REPO, 'commands')) || readdirSync(join(REPO, 'commands')).length === 0);
+  assert.ok(existsSync(join(REPO, 'skills', 'qf-hook', 'SKILL.md')));
+  for (const d of readdirSync(join(REPO, 'skills'))) assert.ok(existsSync(join(REPO, 'skills', d, 'SKILL.md')), d);
 });
 
 test('a token on qf login argv is flagged', () => {

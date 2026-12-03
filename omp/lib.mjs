@@ -1,56 +1,23 @@
 // Pure helpers for the omp extension (omp/qualflare.mjs), kept separate so
 // `node --test` can cover them without omp.
 
-/** Placeholders Claude Code fills in skill text; omp leaves them literal. */
-export const PLACEHOLDERS = ['CLAUDE_PROJECT_DIR', 'CLAUDE_PLUGIN_ROOT'];
+// The line itself, not prose that mentions it (an instructions file may quote the phrase).
+const MARKER = /^Qualflare context: \{/m;
 
 /**
- * Replaces `${CLAUDE_PROJECT_DIR}` and `${CLAUDE_PLUGIN_ROOT}` in text, the
- * substitution Claude Code makes when it loads a skill. Only the braced form,
- * as Claude Code does: a bare `$CLAUDE_PROJECT_DIR` is left alone.
- * @param {string} text
- * @param {Record<string, string>} vars
+ * The system prompt with the Qualflare context line added: as a new block for
+ * an array prompt, after a blank line for a string. Returned unchanged when
+ * it already carries a `Qualflare context:` line, so a second copy of the
+ * extension does not add a second line.
+ * @param {string | string[]} systemPrompt
+ * @param {string} line
  */
-export function substitute(text, vars) {
-  if (typeof text !== 'string' || !text.includes('${CLAUDE_')) return text;
-  return text.replace(/\$\{(CLAUDE_PROJECT_DIR|CLAUDE_PLUGIN_ROOT)\}/g, (m, name) => vars[name] ?? m);
-}
-
-function substituteContent(content, vars) {
-  if (typeof content === 'string') return substitute(content, vars);
-  if (!Array.isArray(content)) return content;
-  let changed = false;
-  const out = content.map(part => {
-    if (part && part.type === 'text' && typeof part.text === 'string') {
-      const text = substitute(part.text, vars);
-      if (text !== part.text) {
-        changed = true;
-        return { ...part, text };
-      }
-    }
-    return part;
-  });
-  return changed ? out : content;
-}
-
-/**
- * The messages with placeholders filled in user and tool-result text (where
- * skill bodies arrive). Returns null when nothing changed, so the caller can
- * leave omp's messages untouched.
- * @param {Array<any>} messages
- * @param {Record<string, string>} vars
- */
-export function substituteMessages(messages, vars) {
-  if (!Array.isArray(messages)) return null;
-  let changed = false;
-  const out = messages.map(m => {
-    if (!m || m.role === 'assistant') return m;
-    const content = substituteContent(m.content, vars);
-    if (content === m.content) return m;
-    changed = true;
-    return { ...m, content };
-  });
-  return changed ? out : null;
+export function withContext(systemPrompt, line) {
+  if (Array.isArray(systemPrompt)) {
+    return systemPrompt.some(b => typeof b === 'string' && MARKER.test(b)) ? systemPrompt : [...systemPrompt, line];
+  }
+  const text = typeof systemPrompt === 'string' ? systemPrompt : '';
+  return MARKER.test(text) ? systemPrompt : text ? `${text}\n\n${line}` : line;
 }
 
 const HEADER = /^\[(.+)#[0-9A-Fa-f]{4}\]\s*$/;

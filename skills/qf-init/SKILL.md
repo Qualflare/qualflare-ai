@@ -8,13 +8,23 @@ description: >
 allowed-tools: Read Write Edit Glob Bash(git:*) Bash(mkdir:*) Bash(node:*) Bash(qf:*)
 ---
 
+## Paths and arguments
+
+Resolve these once, before Step 1, and use the absolute values everywhere below. Quote them in shell commands.
+
+- **Qualflare context:** the line starting `Qualflare context:` that this session's Qualflare integration provides. Its JSON has `project_root`, `qualflare_root`, `instructions_file` and `invoke`.
+- `<project-root>`: `project_root` from the context. Without a context line: the nearest directory, from the current working directory up to the top of its Git worktree, that contains `.qualflare/test-state.md`; otherwise the current working directory.
+- `<qualflare-root>`: `qualflare_root` from the context. Without a context line: the directory two levels above this `SKILL.md` after resolving symlinks (`realpath`). Your host may show this skill's symlink path or its target; both resolve to the same install.
+- Skills below are written as `/` plus the full skill name, e.g. `/qf-cover`. When telling the user how to run one, take the context's `invoke` pattern and replace `<name>` with the full skill name: `$qualflare:<name>` becomes `$qualflare:qf-cover`, `@<name>` becomes `@qf-cover`, `/skill:<name>` becomes `/skill:qf-cover`. If the pattern starts with `@`, tell them to pick the skill from the `@` list (typing the name alone does not load it), e.g. "pick @qf-cover from the @ list". Without a context line, keep the `/qf-cover` form.
+- If this text still contains a literal dollar-sign `ARGUMENTS` placeholder, it means the text the user typed after the skill name (empty if none).
+
 You are executing the `qf-init` skill. Follow every step below in order. Do not skip steps or reorder them.
 
 ---
 
 ## Step 1 — Verify project root
 
-Check whether the current working directory (`${CLAUDE_PROJECT_DIR}`) contains at least one of the following:
+Check whether the current working directory (`<project-root>`) contains at least one of the following:
 
 - `.git/`
 - `package.json`
@@ -36,7 +46,7 @@ Do not proceed past this step if no root indicator is found.
 
 ## Step 2 — Detect workspaces
 
-Check whether the project is a monorepo by looking for any of these signals at `${CLAUDE_PROJECT_DIR}`:
+Check whether the project is a monorepo by looking for any of these signals at `<project-root>`:
 
 1. **npm/pnpm workspaces**: Read `package.json`. If it contains a top-level `workspaces` key (either an array or an object with a `packages` array), the project is a monorepo.
 2. **pnpm workspace file**: Check whether `pnpm-workspace.yaml` exists.
@@ -59,7 +69,7 @@ Enumerate packages. The source depends on the signal:
 - **Multiple pyproject.toml**: each directory containing a `pyproject.toml` (other than the root) is a package.
 
 For each package directory found, build a package entry:
-- **Path**: directory path relative to `${CLAUDE_PROJECT_DIR}` (e.g., `packages/web`).
+- **Path**: directory path relative to `<project-root>` (e.g., `packages/web`).
 - **Name**: read the manifest in that directory — `package.json` `"name"`, last segment of `go.mod` module path, `pyproject.toml` `[project].name`. If no manifest or no name field, fall back to the directory path itself.
 
 **Edge case:** If workspace declarations exist but no matching directories are found on disk, treat the project as single-package and emit a note: "Workspace configuration found but no matching package directories exist — treating as single-package."
@@ -72,11 +82,11 @@ Tell the user: `"Detecting your project's tech stack..."`
 
 For monorepos with more than one package: `"Detecting tech stack for <N> packages..."`
 
-Dispatch **one Explore subagent per package**. Each subagent is scoped to its package directory. Compute `<PACKAGE_DIR>` per package:
-- If the package path is `(root)`: `<PACKAGE_DIR>` = `${CLAUDE_PROJECT_DIR}`
-- Otherwise: `<PACKAGE_DIR>` = `${CLAUDE_PROJECT_DIR}/<package-path>`
+If your host offers a read-only exploration subagent, dispatch one per package with the brief below; otherwise run the same brief yourself for each package, one at a time. Scope each run to its package directory. Compute `<PACKAGE_DIR>` per package:
+- If the package path is `(root)`: `<PACKAGE_DIR>` = `<project-root>`
+- Otherwise: `<PACKAGE_DIR>` = `<project-root>/<package-path>`
 
-Use this brief verbatim for each subagent — substitute `<PACKAGE_DIR>` and `${CLAUDE_PLUGIN_ROOT}` with actual paths:
+Use this brief verbatim for each subagent — substitute `<PACKAGE_DIR>` and `<qualflare-root>` with actual paths:
 
 > "You are a project stack detector. Read the manifest and config files in the package at: `<PACKAGE_DIR>`. Only report frameworks for files under this package directory — do not scan the whole repository.
 >
@@ -84,9 +94,9 @@ Use this brief verbatim for each subagent — substitute `<PACKAGE_DIR>` and `${
 >
 > **What to read:** `package.json`, `go.mod`, `pyproject.toml`, `Cargo.toml`, `Gemfile`, `composer.json`, `pom.xml`, `build.gradle`, `.nvmrc`, `.python-version`, and any framework config files (`jest.config.*`, `playwright.config.*`, `cypress.config.*`, `wdio.conf.*`, `.rspec`, `phpunit.xml`, `sonar-project.properties`).
 >
-> **Framework slugs:** You MUST map every framework you detect to exactly one of the canonical slugs listed in the file at: `${CLAUDE_PLUGIN_ROOT}/skills/qf-init/references/framework-slugs.md`. Read that file first. Use ONLY slugs from that list. **Exception — Vitest:** report a Vitest package under `jest`, never `vitest` (the reference lists `vitest` only because the CLI accepts it; /qf-run, /qf-fix and /qf-doctor handle Vitest through the `jest` row).
+> **Framework slugs:** You MUST map every framework you detect to exactly one of the canonical slugs listed in the file at: `<qualflare-root>/skills/qf-init/references/framework-slugs.md`. Read that file first. Use ONLY slugs from that list. **Exception — Vitest:** report a Vitest package under `jest`, never `vitest` (the reference lists `vitest` only because the CLI accepts it; /qf-run, /qf-fix and /qf-doctor handle Vitest through the `jest` row).
 >
-> **Glob test files:** For each detected framework, use the `Glob` tool with the glob patterns from the reference file to estimate the test file count; for a slug whose glob cell is `*(skip counting)*`, do not Glob — report its count as `—`. Report: slug, estimated test count, top-level test directories (paths relative to `${CLAUDE_PROJECT_DIR}`, not `<PACKAGE_DIR>`).
+> **Glob test files:** For each detected framework, use the `Glob` tool with the glob patterns from the reference file to estimate the test file count; for a slug whose glob cell is `*(skip counting)*`, do not Glob — report its count as `—`. Report: slug, estimated test count, top-level test directories (paths relative to `<project-root>`, not `<PACKAGE_DIR>`).
 >
 > **Suggestions:** If you see strong indicators for a framework the project doesn't currently use (e.g., React SPA with no E2E framework), note it as a suggestion.
 >
@@ -97,7 +107,7 @@ Use this brief verbatim for each subagent — substitute `<PACKAGE_DIR>` and `${
 > 4. Naming conventions observed (e.g., `*.test.ts`, `*_test.go`)
 > 5. Coverage threshold (from `jest.config.*`, `pyproject.toml`, etc. — or 'none detected')"
 
-Wait for all subagents to complete. Collect each package's structured report.
+Wait for all subagents (or sequential runs) to complete. Collect each package's structured report.
 
 ---
 
@@ -139,15 +149,15 @@ If `.qualflare/test-state.md` already exists, tell the user:
 Create the `.qualflare/` directory if it does not exist:
 
 ```bash
-mkdir -p "${CLAUDE_PROJECT_DIR}/.qualflare"
+mkdir -p "<project-root>/.qualflare"
 ```
 
-Write (or overwrite) `${CLAUDE_PROJECT_DIR}/.qualflare/test-state.md` using the template below. Fill in all `<placeholder>` values from Steps 3 and 4:
+Write (or overwrite) `<project-root>/.qualflare/test-state.md` using the template below. Fill in all `<placeholder>` values from Steps 3 and 4:
 
 - `<project-name>`: for single-package, infer from root manifest; for monorepos, use the directory name or a descriptive label.
 - `<languages>`: comma-separated list of all detected languages across all packages (e.g., `TypeScript, Go`).
 - `<ISO 8601 timestamp>`: current date and time in ISO 8601 format (e.g., `2026-04-20T14:32:00Z`).
-- `<plugin-version>`: read the `version` field from `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json` (e.g., `0.16.0`).
+- `<plugin-version>`: read the `version` field from `<qualflare-root>/.claude-plugin/plugin.json` (e.g., `0.16.0`).
 - `## Packages` table: one row per package with `Path` and a derived `Identifier` (see derivation rule below). For single-package: one row with path `(root)`.
 - `## Frameworks in use` table: one row per (package, framework) pair including the `Package` column. For single-package: use `(root)` in the Package column.
 - `<suggestions>`: bullet list of suggested frameworks with reasons, or `None` if empty.
@@ -288,13 +298,13 @@ Emit one `qf login <identifier>` line per missing identifier. Then **stop and wa
 
 Ask the user:
 
-> "Enable the post-session test suggestion hook? After each Claude Code session where source files changed without matching test edits, it prints a one-line suggestion to run /qf-cover. This is a passive nudge only — it never writes code automatically.
+> "Enable the post-session test suggestion hook? After each session where source files changed without matching test edits, it prints a one-line suggestion to run /qf-cover. This is a passive nudge only — it never writes code automatically.
 >
 > You can toggle it later with `/qf-hook on` or `/qf-hook off`."
 
 Accept `yes`, `no`, `y`, or `n` (case-insensitive). Treat any variant of "yes"/"y" as `true` and any variant of "no"/"n" as `false`.
 
-Create `.qualflare/` if not already done. Write `${CLAUDE_PROJECT_DIR}/.qualflare/config.json` with the following content, substituting `<true or false>` with the boolean result:
+Create `.qualflare/` if not already done. Write `<project-root>/.qualflare/config.json` with the following content, substituting `<true or false>` with the boolean result:
 
 ```json
 {
@@ -305,17 +315,19 @@ Create `.qualflare/` if not already done. Write `${CLAUDE_PROJECT_DIR}/.qualflar
 
 ---
 
-## Step 8 — Update CLAUDE.md
+## Step 8 — Update the instructions file
 
-Read `${CLAUDE_PROJECT_DIR}/CLAUDE.md` if it exists.
+The target is `<project-root>/<instructions_file>`, with `instructions_file` from the Qualflare context (`CLAUDE.md` when there is no context line). Below, "the instructions file" means that file. Read it if it exists.
 
 Determine which case applies:
 
-**Case A — CLAUDE.md does not exist:** Create it with only the marker block (see content below).
+**Case A — the instructions file does not exist:** Create it with only the marker block (see content below).
 
-**Case B — CLAUDE.md exists and already contains `<!-- BEGIN qualflare-ai -->`:** Replace only the content between `<!-- BEGIN qualflare-ai -->` and `<!-- END qualflare-ai -->`. Do not modify any content outside those markers.
+**Case B — the instructions file exists and already contains `<!-- BEGIN qualflare-ai -->`:** Replace only the content between `<!-- BEGIN qualflare-ai -->` and `<!-- END qualflare-ai -->`. Do not modify any content outside those markers.
 
-**Case C — CLAUDE.md exists but does not contain `<!-- BEGIN qualflare-ai -->`:** Append the full marker block (markers + content) at the very end of the file. Do not modify any existing content.
+**Case C — the instructions file exists but does not contain `<!-- BEGIN qualflare-ai -->`:** Append the full marker block (markers + content) at the very end of the file. Do not modify any existing content.
+
+Several hosts read the same instructions file (Codex and OpenCode both read `AGENTS.md`; Claude Code and omp both read `CLAUDE.md`), so the marker block names skills only. Write it as shown, without any host's invocation syntax: no `/`, `$`, `@` or `/skill:` prefix before a skill name. Each host supplies its own syntax at runtime.
 
 The marker block to write — substitute `<slugs>` with a comma-separated list of all confirmed framework slugs from Step 4, and include the `<packages-line>` only when applicable (see rule below):
 
@@ -326,21 +338,20 @@ The marker block to write — substitute `<slugs>` with a comma-separated list o
 This project uses [Qualflare](https://qualflare.com) for test management.
 
 ### Session startup
-At the start of every session, read `.qualflare/test-state.md` silently before responding. This gives you the current framework list, package layout, naming conventions, and test context — so `/qf-cover`, `/qf-run`, and `/qf-fix` are context-aware from the first message.
+At the start of every session, read `.qualflare/test-state.md` silently before responding. This gives you the current framework list, package layout, naming conventions, and test context — so the `qf-cover`, `qf-run` and `qf-fix` skills are context-aware from the first message.
 
 ### Quick reference
 - Test state: `.qualflare/test-state.md` — auto-read at session start (see above)
 - Upload results: `qf <identifier> collect <results-file>` (identifier from `## Packages`)
 - Frameworks: <slugs>
 <packages-line>
-- Skill: `qf-cover` — use when asked to write or improve tests
-- Command: `/qf-cover` — generate tests for changed code
-- Command: `/qf-run` — run tests and upload results to Qualflare
-- Command: `/qf-fix` — fix failing tests from the last run
-- Command: `/qf-doctor` — health check: CLI, auth, config, file-count drift
-- Command: `/qf-update` — refresh file counts in test-state.md
-- Command: `/qf-state` — inspect current Qualflare state
-- Command: `/qf-init` — re-run setup (re-detect frameworks, reset state)
+- Skill `qf-cover` — generate tests for changed code; use it when asked to write or improve tests
+- Skill `qf-run` — run tests and upload results to Qualflare
+- Skill `qf-fix` — fix failing tests from the last run
+- Skill `qf-doctor` — health check: CLI, auth, config, file-count drift
+- Skill `qf-update` — refresh file counts in test-state.md
+- Skill `qf-state` — inspect current Qualflare state
+- Skill `qf-init` — re-run setup (re-detect frameworks, reset state)
 <!-- END qualflare-ai -->
 ```
 
@@ -372,7 +383,7 @@ Print the following summary. Include the `⚠️  Authenticate` block **only** w
 Created:
   .qualflare/test-state.md     — project test context
   .qualflare/config.json       — hook setting
-  CLAUDE.md                    — updated with Qualflare section
+  <instructions_file>          — updated with Qualflare section
 
 Next steps:
   /qf-cover   — generate tests for changed code
@@ -397,7 +408,7 @@ If `qf` itself is not on PATH (the command exits 127 / not found), still print t
 ## Edge cases
 
 - **`.qualflare/test-state.md` already exists:** Overwrite it after informing the user (as described in Step 5). Do not ask for confirmation beyond the note — the user already triggered re-init by running `/qf-init`.
-- **CLAUDE.md markers already exist:** Update the content between the markers in-place. Do not append a second block. Do not touch content outside the markers. (Case B above.)
+- **Instructions-file markers already exist:** Update the content between the markers in-place. Do not append a second block. Do not touch content outside the markers. (Case B above.)
 - **User provides no notes in Step 4:** Record `None` in the `## Notes` section.
 - **Subagent detects vitest:** Use the `jest` slug (the CLI reads `vitest` with the same parser, and /qf-run's `jest` row runs Vitest). Write exactly `jest` in the Slug column — never `jest (vitest)`, which breaks slug lookups; mention Vitest under `## Notes` instead.
 - **Subagent detects cargo-test (Rust):** Do not assign a slug. Include a warning note in `.qualflare/test-state.md` under `## Notes` that cargo-test is detected but not yet uploadable to Qualflare.

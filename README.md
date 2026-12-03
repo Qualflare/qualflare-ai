@@ -51,7 +51,7 @@ In a monorepo, each package gets its own identifier, so run `qf login` once per 
 
 ## Install
 
-Pick your host. Every block has the same parts: install, run a skill, update, uninstall, and notes for that host. After installing, run `qf-init` once in your project root.
+Pick your host. Every block has the same parts: install, run a skill, update, uninstall, and notes for that host. After installing, run `qf-init` once in your project root (in Codex, after trusting its hooks in `/hooks`).
 
 Codex CLI and OpenCode share a small installer, run with `npx`. It needs Node 20 or newer and runs on macOS and Linux.
 
@@ -70,7 +70,9 @@ Codex CLI and OpenCode share a small installer, run with `npx`. It needs Node 20
 
 **Uninstall:** `/plugin uninstall qualflare@qualflare`
 
-**Good to know:** the reminder toggle is a skill now, still invoked as `/qf-hook`.
+**Good to know**
+
+- The reminder toggle is a skill now, still invoked as `/qf-hook`.
 
 ### Codex CLI
 
@@ -118,7 +120,9 @@ This links the plugin into `${XDG_CONFIG_HOME:-~/.config}/opencode/plugins/qualf
 
 To see what is installed: `npx --yes github:Qualflare/qualflare-ai#v0.23.0 status`
 
-**Good to know:** the coverage reminder keeps its list of edited files in memory. If OpenCode unloads an idle plugin (after about 1 hour) or its service restarts, the reminder forgets the edits made before that point.
+**Good to know**
+
+- The coverage reminder keeps its list of edited files in memory. If OpenCode unloads an idle plugin (after about 1 hour) or its service restarts, the reminder forgets the edits made before that point.
 
 ### omp
 
@@ -174,7 +178,7 @@ The reminder is off by default. `qf-init` offers to turn it on. Once on, it appe
 🔍 Qualflare: 3 source file(s) changed without test updates. Run /qf-cover to add coverage.
 ```
 
-The wording uses your host's own skill syntax. Trivial edits, config files and type definitions don't count. Each host tracks edits made through its own edit tools: Codex `apply_patch`, and OpenCode `write`, `edit` and `patch` (the `patch` path, used by GPT models, is not verified live yet; see [Tested hosts](#tested-hosts)).
+The wording uses your host's own skill syntax. Trivial edits, config files and type definitions don't count. Claude Code and omp read the edits from the session itself. Codex and OpenCode track edits made through their own edit tools: Codex `apply_patch`, and OpenCode `write`, `edit` and `patch` (the `patch` path, used by GPT models, is not verified live yet; see [Tested hosts](#tested-hosts)).
 
 The reminder is passive. It never blocks the session, sends a prompt, runs tests or uploads anything.
 
@@ -233,7 +237,7 @@ Most issues are a missing CLI or a missing `qf login`. Fix what the doctor flags
 
 ## Tested hosts
 
-What was checked on the real hosts for this release. Anything in the last column has not been verified and is not advertised.
+What was checked on the real hosts for this release. Anything in the last column has not been verified live on that host yet.
 
 | Host | Version tested | Date | Not verified yet |
 |------|----------------|------|------------------|

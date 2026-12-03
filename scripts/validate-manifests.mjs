@@ -15,13 +15,15 @@
 // On top of that, this repo's own conventions (scripts/release.sh):
 //   - version is MAJOR.MINOR.PATCH, and it is required (setting it is what
 //     pins users to a release — see the reference's `version` section).
-//   - release.sh bumps both files, so they must agree.
+//   - release.sh bumps both files and package.json, so they must agree (the installer
+//     reads package.json "version"), and every package.json exports/bin target must exist.
 //
 // Exit 0 = valid, 1 = a problem was found. Run: node scripts/validate-manifests.mjs [pluginRoot]
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { isMain } from '../lib/main.mjs';
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -29,9 +31,35 @@ const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
 
-/** Validate the two parsed manifests. Returns a list of error strings. */
-export function validateManifests(plugin, marketplace) {
+/** Every string target inside a package.json "exports" value (string, conditions or subpath map). */
+function exportTargets(value, label, out = []) {
+  if (isStr(value)) out.push([label, value]);
+  else if (isObj(value)) for (const [k, v] of Object.entries(value)) exportTargets(v, k.startsWith('.') ? `${label}["${k}"]` : label, out);
+  else if (Array.isArray(value)) value.forEach((v) => exportTargets(v, label, out));
+  return out;
+}
+
+/** package.json targets that name files (exports and bin). Returns [label, relative path] pairs. */
+export function packageTargets(pkg) {
+  const out = exportTargets(pkg.exports, 'exports');
+  if (isStr(pkg.bin)) out.push(['bin', pkg.bin]);
+  else if (isObj(pkg.bin)) for (const [k, v] of Object.entries(pkg.bin)) if (isStr(v)) out.push([`bin.${k}`, v]);
+  return out;
+}
+
+/**
+ * Validate the parsed manifests. `pkg` (package.json) is optional so older callers
+ * keep working; when given, its version must match plugin.json. Returns error strings.
+ */
+export function validateManifests(plugin, marketplace, pkg) {
   const errors = [];
+  if (pkg !== undefined) {
+    if (!isObj(pkg)) errors.push('package.json: must be a JSON object');
+    else if (!isStr(pkg.version)) errors.push('package.json: "version" is required (the installer reads it)');
+    else if (isObj(plugin) && isStr(plugin.version) && pkg.version !== plugin.version) {
+      errors.push(`package.json: "version" "${pkg.version}" differs from plugin.json version "${plugin.version}" (scripts/release.sh bumps both)`);
+    }
+  }
 
   if (!isObj(plugin)) {
     errors.push('plugin.json: must be a JSON object');
@@ -101,13 +129,19 @@ export function run(root) {
   };
   const plugin = read('.claude-plugin/plugin.json');
   const market = read('.claude-plugin/marketplace.json');
-  const parseErrors = [plugin.error, market.error].filter(Boolean);
-  const errors = parseErrors.length ? parseErrors : validateManifests(plugin.value, market.value);
+  const pkg = read('package.json');
+  const parseErrors = [plugin.error, market.error, pkg.error].filter(Boolean);
+  const errors = parseErrors.length ? parseErrors : validateManifests(plugin.value, market.value, pkg.value);
+  if (!parseErrors.length && isObj(pkg.value)) {
+    for (const [label, target] of packageTargets(pkg.value)) {
+      if (!existsSync(path.join(root, target))) errors.push(`package.json: ${label} target "${target}" does not exist`);
+    }
+  }
   if (errors.length) return { code: 1, out: '', err: errors.map((e) => `ERROR: ${e}\n`).join('') };
   return { code: 0, out: `OK: manifests valid (${plugin.value.name}@${plugin.value.version})\n`, err: '' };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const root = process.argv[2] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   const r = run(root);
   process.stdout.write(r.out);

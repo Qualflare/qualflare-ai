@@ -33,7 +33,7 @@ echo "==> Checking skills..."
 node scripts/check-skills.mjs
 
 echo "==> Running tests..."
-node --test hooks/*.test.mjs scripts/*.test.mjs
+npm test
 
 echo "==> Bumping version in .claude-plugin/plugin.json to $NEW_VERSION..."
 node -e "
@@ -53,8 +53,17 @@ obj.plugins[0].version = process.argv[1];
 fs.writeFileSync(p, JSON.stringify(obj, null, 2) + '\n');
 " "$NEW_VERSION"
 
+echo "==> Bumping version in package.json to $NEW_VERSION..."
+node -e "
+const fs = require('fs');
+const p = 'package.json';
+const obj = JSON.parse(fs.readFileSync(p, 'utf8'));
+obj.version = process.argv[1];
+fs.writeFileSync(p, JSON.stringify(obj, null, 2) + '\\n');
+" "$NEW_VERSION"
+
 echo "==> Staging changed files..."
-git add .claude-plugin/plugin.json .claude-plugin/marketplace.json
+git add .claude-plugin/plugin.json .claude-plugin/marketplace.json package.json
 
 echo "==> Committing release..."
 git commit -m "chore: release v$NEW_VERSION"

@@ -9,6 +9,16 @@ description: >
 allowed-tools: Read Glob Bash(qf:*) Bash(go:*) Bash(npx:*) Bash(python:*) Bash(php:*) Bash(bundle:*) Bash(mvn:*) Bash(gradle:*)
 ---
 
+## Paths and arguments
+
+Resolve these once, before Step 1, and use the absolute values everywhere below. Quote them in shell commands.
+
+- **Qualflare context:** the line starting `Qualflare context:` that this session's Qualflare integration provides. Its JSON has `project_root`, `qualflare_root`, `instructions_file` and `invoke`.
+- `<project-root>`: `project_root` from the context. Without a context line: the nearest directory, from the current working directory up to the top of its Git worktree, that contains `.qualflare/test-state.md`; otherwise the current working directory.
+- `<qualflare-root>`: `qualflare_root` from the context. Without a context line: the directory two levels above this `SKILL.md` after resolving symlinks (`realpath`). Your host may show this skill's symlink path or its target; both resolve to the same install.
+- Skills below are written as `/` plus the full skill name, e.g. `/qf-cover`. When telling the user how to run one, take the context's `invoke` pattern and replace `<name>` with the full skill name: `$qualflare:<name>` becomes `$qualflare:qf-cover`, `@<name>` becomes `@qf-cover`, `/skill:<name>` becomes `/skill:qf-cover`. If the pattern starts with `@`, tell them to pick the skill from the `@` list (typing the name alone does not load it), e.g. "pick @qf-cover from the @ list". Without a context line, keep the `/qf-cover` form.
+- If this text still contains a literal dollar-sign `ARGUMENTS` placeholder, it means the text the user typed after the skill name (empty if none).
+
 Run all checks in order. Collect results as `{ label, status, detail, fix? }` where `status` is one of `ok`, `warn`, or `error`. Print the full report at the end (Step 7) — do not print intermediate results as you go.
 
 ---
@@ -71,7 +81,7 @@ Run:
 qf list-formats
 ```
 
-Parse the output to collect the set of slugs the installed CLI reports. Each framework line has the format `  - <slug>` (two spaces, a dash, a space, then the slug). Extract just the slug by stripping the leading `  - ` prefix. Lines that do not start with `  - ` (category headers, blank lines) are skipped. Compare the resulting set against the slugs listed in `${CLAUDE_PLUGIN_ROOT}/skills/qf-init/references/framework-slugs.md`.
+Parse the output to collect the set of slugs the installed CLI reports. Each framework line has the format `  - <slug>` (two spaces, a dash, a space, then the slug). Extract just the slug by stripping the leading `  - ` prefix. Lines that do not start with `  - ` (category headers, blank lines) are skipped. Compare the resulting set against the slugs listed in `<qualflare-root>/skills/qf-init/references/framework-slugs.md`.
 
 - **CLI slug missing from docs:** status `warn` — label "Slug drift", detail "CLI supports `<slug>` but it is not in framework-slugs.md — plugin may not detect this framework", fix "update plugin".
 - **Doc slug missing from CLI:** status `warn` — label "Slug drift", detail "`<slug>` in framework-slugs.md but not in CLI — may be a renamed or removed framework".
@@ -81,7 +91,7 @@ Parse the output to collect the set of slugs the installed CLI reports. Each fra
 
 ## Step 3 — Check config.json
 
-Attempt to read `${CLAUDE_PROJECT_DIR}/.qualflare/config.json`.
+Attempt to read `<project-root>/.qualflare/config.json`.
 
 - **File missing:** status `error` — label "Config", detail "`.qualflare/config.json` not found", fix `/qf-init`.
 - **File exists but invalid JSON:** status `error` — label "Config", detail "config.json is not valid JSON", fix `/qf-init`.
@@ -91,19 +101,18 @@ Attempt to read `${CLAUDE_PROJECT_DIR}/.qualflare/config.json`.
 
 Record `configOk = (status !== 'error')`.
 
-**Hook registration check (separate result entry):**
+**Session integration check (separate result entry):**
 
-Attempt to read `${CLAUDE_PLUGIN_ROOT}/hooks/hooks.json`.
+Check whether this session has a Qualflare context line (see "Paths and arguments").
 
-- **File readable AND contains a `Stop` key with at least one hook entry:** status `ok` — label "Hook registration", detail "stop hook registered in hooks.json".
-- **File readable but `Stop` key is missing or empty:** status `warn` — label "Hook registration", detail "stop hook not found in hooks.json — the nudge may not fire", fix "reinstall the plugin or check your Claude Code hooks configuration".
-- **File not readable:** status `warn` — label "Hook registration", detail "hooks.json not readable — cannot verify hook registration".
+- **Context line present:** status `ok` — label "Session integration", detail "Qualflare context present in this session".
+- **No context line:** status `warn` — label "Session integration", detail "no Qualflare context in this session", fix "reinstall for this host (Claude Code: `/plugin install`; Codex/OpenCode: see README) and, in Codex, trust its hooks in `/hooks`".
 
 ---
 
 ## Step 4 — Check test-state.md
 
-Attempt to read `${CLAUDE_PROJECT_DIR}/.qualflare/test-state.md`.
+Attempt to read `<project-root>/.qualflare/test-state.md`.
 
 - **File missing:** status `error` — label "State file", detail "`.qualflare/test-state.md` not found", fix `/qf-init`. Set `stateOk = false`. Skip Steps 5 and 6 (they depend on the state file).
 - **File exists:** Set `stateOk = true`. Parse the following fields:
@@ -120,10 +129,10 @@ Label for the age check: "State file age".
 
 **Plugin version check (separate result entry):**
 
-Read the current plugin version from `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`. Compare with the version recorded in `test-state.md`:
+Read the current plugin version from `<qualflare-root>/.claude-plugin/plugin.json`. Compare with the version recorded in `test-state.md`:
 - Versions match: status `ok` — label "Plugin version", detail `v${version}`.
 - Versions differ: status `warn` — label "Plugin version", detail `state has v${stateVersion}, current is v${currentVersion}`, fix `/qf-init`.
-- `plugin.json` cannot be read: status `warn` — label "Plugin version", detail "could not read plugin version from `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json` — plugin root may be misconfigured".
+- `plugin.json` cannot be read: status `warn` — label "Plugin version", detail "could not read plugin version from `<qualflare-root>/.claude-plugin/plugin.json` — plugin root may be misconfigured".
 
 ---
 
@@ -133,7 +142,7 @@ Read the current plugin version from `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugi
 
 Parse the `## Packages` table and `## Frameworks in use` table from `test-state.md`. Build the same per-package work queue as `/qf-run` Step 1.
 
-Skip any slug whose glob cell is `*(skip counting)*` (no test-file glob). For each other (package, slug) row, use the Glob tool to re-count live test files using the patterns from `${CLAUDE_PLUGIN_ROOT}/skills/qf-init/references/framework-slugs.md`. Scope each Glob to the package's `Top-level paths` column. Exclude results under `node_modules/`, `vendor/`, `dist/`, `build/`, `.next/`, `.git/`, `__pycache__/`.
+Skip any slug whose glob cell is `*(skip counting)*` (no test-file glob). For each other (package, slug) row, use the Glob tool to re-count live test files using the patterns from `<qualflare-root>/skills/qf-init/references/framework-slugs.md`. Scope each Glob to the package's `Top-level paths` column. Exclude results under `node_modules/`, `vendor/`, `dist/`, `build/`, `.next/`, `.git/`, `__pycache__/`.
 
 Compare `liveCount` against `storedCount` (from the `File count` column):
 
@@ -150,7 +159,7 @@ For single-package projects, omit the package name from the label: label `${slug
 
 > **Skip if `stateOk === false`.**
 
-For each unique slug in `## Frameworks in use`, run the version command from the table below. Run from `${CLAUDE_PROJECT_DIR}` (or the package `cwd` for monorepos). If a slug appears in multiple packages, check once per unique `cwd`.
+For each unique slug in `## Frameworks in use`, run the version command from the table below. Run from `<project-root>` (or the package `cwd` for monorepos). If a slug appears in multiple packages, check once per unique `cwd`.
 
 | Slug | Version command |
 |------|----------------|

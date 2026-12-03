@@ -1,8 +1,8 @@
-# qualflare-ai — Claude Code Plugin Developer Guide
+# qualflare-ai — Developer Guide (Claude Code, Codex, OpenCode, omp)
 
 ## What is this?
 
-`qualflare-ai` is a Claude Code plugin for [Qualflare](https://qualflare.com), a test management and reporting platform. Users install it via the Claude Code plugin marketplace and run `/qf-init` to set up their project.
+`qualflare-ai` is a Claude Code plugin for [Qualflare](https://qualflare.com), a test management and reporting platform. Users install it via the Claude Code plugin marketplace (or, for Codex and OpenCode, `npx github:Qualflare/qualflare-ai#v<version> install --host codex|opencode`; omp reads the marketplace file) and run `/qf-init` (`$qualflare:qf-init` in Codex, `@qf-init` in OpenCode) to set up their project.
 
 ## Plugin structure
 
@@ -21,43 +21,58 @@ qualflare-ai/
 │   ├── qf-fix/  # Fix failing tests from last run
 │   ├── qf-doctor/  # Health check: CLI, auth, config, drift
 │   ├── qf-update/  # Refresh file counts in test-state.md
-│   └── qf-state/ # Inspect current state
-├── commands/
-│   └── qf-hook.md           # The only command: every other /qf-* is a skill (see below)
+│   ├── qf-state/ # Inspect current state
+│   └── qf-hook/  # Toggle the Stop-hook nudge (on|off)
 ├── hooks/
-│   ├── hooks.json           # Registers the Stop hook
+│   ├── hooks.json           # Registers the SessionStart context hook and the Stop hook
+│   ├── session-start.mjs    # SessionStart: prints the `Qualflare context: {json}` line
 │   ├── stop-hook.mjs        # Node script: reads transcript, suggests /qf-cover
 │   ├── classify.mjs         # Nudge rules, shared with the omp extension
 │   └── stop-hook.test.mjs   # Tests (node --test)
 ├── omp/                     # omp support (package.json "omp.extensions")
-│   ├── qualflare.mjs        # Fills ${CLAUDE_PROJECT_DIR}/${CLAUDE_PLUGIN_ROOT}, end-of-session nudge
-│   ├── lib.mjs              # Pure helpers (substitution, omp edit parsing)
-│   └── lib.test.mjs
+│   ├── qualflare.mjs        # Injects the Qualflare context line, end-of-session nudge
+│   ├── lib.mjs              # Pure helpers (withContext context injection, omp edit parsing)
+│   └── lib.test.mjs, qualflare.test.mjs
+├── lib/                     # Host-neutral helpers shared by every adapter
+│   ├── context.mjs          # Builds the `Qualflare context: {json}` line per host
+│   ├── edits.mjs            # apply_patch / edit parsing; config.mjs reads .qualflare/config.json
+│   ├── frontmatter.mjs      # SKILL.md frontmatter parsing incl. `>`/`|` block scalars (OpenCode skill registration)
+│   ├── main.mjs             # isMain(): realpath-safe CLI entry guard for every script
+│   ├── install/             # Installer logic: Codex skills+hooks, OpenCode plugin link, ownership record (+ file sha256s)
+│   └── *.test.mjs, install/install.test.mjs
+├── bin/qualflare-ai.mjs     # `install|uninstall --host codex|opencode`, `status` (package.json "bin")
+├── codex/                   # Codex hook adapter (SessionStart context, PostToolUse edits, Stop reminder)
+│   ├── hooks.mjs, state.mjs # state lives in $CODEX_HOME/qualflare/sessions/
+│   └── *.test.mjs
+├── opencode/                # OpenCode v2 plugin (package.json "exports": ".", "./tui", "./rpc")
+│   ├── index.mjs, tui.mjs, rpc.mjs, lib.mjs
+│   └── lib.test.mjs, index.test.mjs (setup() with a fake host ctx)
+├── docs/host-contracts.md   # Evidence for every Codex/OpenCode/omp/Claude host contract
 ├── scripts/
 │   ├── check-slugs.sh            # Verify framework-slugs.md matches the CLI's Go source
 │   ├── slugs.mjs                 # Slug parity logic (Go source or `qf list-formats` output)
 │   ├── validate-manifests.mjs    # plugin.json / marketplace.json checks (name, version sync, semver)
-│   ├── check-skills.mjs          # Static checks on skill/command markdown
+│   ├── check-skills.mjs          # Static checks on skill markdown
 │   ├── check-report-fixtures.sh  # qf validate every report fixture (needs qf)
 │   ├── release.sh
 │   └── *.test.mjs                # node --test
 └── tests/fixtures/reports/       # Real output of each /qf-run runner command
 ```
 
-## How to update skills or commands
+## How to update skills
 
-1. Edit the relevant `SKILL.md` (or `commands/qf-hook.md`).
+1. Edit the relevant `SKILL.md`.
 2. Run `node scripts/check-skills.mjs` and `npm test`.
-3. Release with `bash scripts/release.sh <version>` — it bumps `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` together.
-4. Push. Users who run `/plugin update qualflare` get the new version.
+3. Release with `bash scripts/release.sh <version>` — it runs `npm test`, then bumps `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` together.
+4. Push the commit and tag. Claude Code users who run `/plugin update qualflare` get the new version; Codex and OpenCode users re-run the installer with the new `#v<version>` tag.
 
 ### Skills, not commands
 
-Every `/qf-*` entry point except `/qf-hook` is a skill in `skills/<name>/SKILL.md`; put its `argument-hint` in the SKILL.md frontmatter. **Never add a `commands/<name>.md` with the same name as a skill**: the command body loads in place of the skill, so a one-line "use the X skill" wrapper hides every instruction in the SKILL.md (this shipped in every release up to 0.18.0). `check-skills.mjs` fails on the collision. The plugin docs say to prefer `skills/` for new plugins.
+Every `/qf-*` entry point, including `qf-hook`, is a skill in `skills/<name>/SKILL.md`; put its `argument-hint` in the SKILL.md frontmatter. This repo has no `commands/` directory. **Never add a `commands/<name>.md` with the same name as a skill**: the command body loads in place of the skill, so a one-line "use the X skill" wrapper hides every instruction in the SKILL.md (this shipped in every release up to 0.18.0). `check-skills.mjs` fails on the collision. The plugin docs say to prefer `skills/` for new plugins.
 
 ### Rules `check-skills.mjs` enforces
 
-- **Project paths:** write `${CLAUDE_PROJECT_DIR}` (braced). Claude Code substitutes the braced form in skill text; the bare `$CLAUDE_PROJECT_DIR` is left as-is, and the Bash tool has no such variable, so commands would target `/.qualflare/...`. Quote substituted paths in shell commands.
+- **Project paths:** skills are host-neutral. No host rewrites `${CLAUDE_PROJECT_DIR}`/`${CLAUDE_PLUGIN_ROOT}` any more, so never write them (or "Claude Code session") in skill text; `host-placeholder` fails on them. Every `SKILL.md` starts, right after its frontmatter, with the exact `PATHS_PREAMBLE` (exported from `scripts/check-skills.mjs`; `paths-preamble` fails otherwise). It tells the model to resolve `<project-root>` and `<qualflare-root>` from the `Qualflare context:` line each host injects (with a filesystem fallback) and to render skill invocations from the context's `invoke` pattern. Write paths as `<project-root>/...` and `<qualflare-root>/...`, and quote them in shell commands.
 - **Tokens:** never ask for a token or API key in the chat (ask/provide/send/reply/enter/paste — only negated phrasing such as "never ask for the token" passes), and never hand one to `qf login` except at its hidden prompt: no second or quoted positional, no `QF_TOKEN=`, no pipe or `<` redirect into it. Tell the user to run `qf login <identifier>` in their own terminal.
 - **Report formats:** each `/qf-run` runner must write the format its CLI parser reads (`PARSER_FORMAT` in the script, taken from `qualflare-cli/internal/adapters/parsers`), and must have a real fixture under `tests/fixtures/reports/` (see `tests/fixtures/README.md`). Each runner row, or the note it points at, must first `rm -f` its result file or `rm -rf` its result directory, so a runner that writes nothing cannot upload the previous run. Cypress's mochawesome `reportFilename=[name]` needs `overwrite=false`; JUnit reports are collected from every module (`find . -path '*/target/surefire-reports/...'`), never `cp target/surefire-reports/` alone. CI runs `scripts/check-report-fixtures.sh`, which feeds each fixture to `qf validate --format <slug>`.
 - **Uploads:** no hardcoded environment — `--environment`, `-e`, or `QF_ENVIRONMENT=` (the server 404s names the project lacks); classify `qf` failures by exit code (3 auth, 4 forbidden, 5 not found, 7 transient), never by stderr keywords; use the login-free `qf validate`, not `qf <identifier> validate` (in prose too).
@@ -82,20 +97,23 @@ builds the CLI and compares against the real `qf list-formats` output
 (`node scripts/slugs.mjs --list-formats <file>`), and runs weekly so new CLI slugs
 turn it red without a plugin change.
 
-**On every version bump:** the plugin version in `test-state.md` is written dynamically at `/qf-init` time by reading `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json` — no manual update required.
+**On every version bump:** the plugin version in `test-state.md` is written dynamically at `/qf-init` time by reading `<qualflare-root>/.claude-plugin/plugin.json` — no manual update required.
 
-## Testing the hook locally
+## Hosts and tested versions
+
+Claude Code (2.1.284 in CI), Codex CLI (tested with 0.172.0–0.173.0; its managed app-server self-updates, so never claim one exact version), OpenCode 2.4.3 (v2 only; `opencode-ai@latest` is v1), omp as installed. macOS and Linux; the installer exits 1 on Windows. Each host gets the same `Qualflare context:` line from `lib/context.mjs`, and skills read it instead of host placeholders. Agents never install or run Codex or OpenCode here; contracts come from `docs/host-contracts.md`.
+
+## Testing locally
 
 ```bash
-node --test hooks/*.test.mjs scripts/*.test.mjs   # or: npm test
+npm test   # hooks, scripts, omp, lib, lib/install, codex and opencode tests
 node scripts/validate-manifests.mjs
 node scripts/check-skills.mjs
 claude plugin validate .
 ```
 
-All tests must pass. `validate-manifests.mjs` fails when `plugin.json` and the
-`marketplace.json` entry disagree on name or version, so bump both (`scripts/release.sh`
-does). `check-skills.mjs` fails on the skill-markdown defect classes it lists.
+All tests must pass. `validate-manifests.mjs` fails when `plugin.json`, the
+`marketplace.json` entry or `package.json` disagree on version (or a `package.json` `exports`/`bin` target is missing), so bump all three (`scripts/release.sh` does). `check-skills.mjs` fails on the skill-markdown defect classes it lists.
 
 ## How to test the plugin locally
 
@@ -115,4 +133,4 @@ Skills that write to user files use this marker format:
 <!-- END qualflare-ai -->
 ```
 
-Never modify content outside these markers. The `qf-init` skill enforces this for `CLAUDE.md` updates.
+Never modify content outside these markers. The `qf-init` skill enforces this for the instructions-file (`CLAUDE.md` in Claude Code) updates.

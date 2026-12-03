@@ -27,7 +27,9 @@ function repo({ rootOn, subOn }) {
 
 function stop(handlers, cwd) {
   const notes = [];
-  handlers.session_stop({ messages: [write(join(cwd, 'src', 'pay.ts'))] }, { cwd, hasUI: true, ui: { notify: (m) => notes.push(m) } });
+  const levels = [];
+  handlers.session_stop({ messages: [write(join(cwd, 'src', 'pay.ts'))] }, { cwd, hasUI: true, ui: { notify: (m, level) => { notes.push(m); levels.push(level); } } });
+  stop.levels = levels;
   return notes;
 }
 
@@ -36,6 +38,7 @@ test('session_stop reads the toggle at the resolved project root from a subdirec
   const notes = stop(load(), on.sub);
   assert.equal(notes.length, 1);
   assert.match(notes[0], /\/skill:qf-cover/);
+  assert.deepEqual(stop.levels, ['warning']);
 
   const off = repo({ rootOn: false, subOn: true });
   assert.deepEqual(stop(load(), off.sub), []);

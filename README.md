@@ -103,7 +103,7 @@ omp plugin marketplace add Qualflare/qualflare-ai
 omp plugin install qualflare@qualflare
 ```
 
-Skills run as `/skill:qf-init`, `/skill:qf-run`, `/skill:qf-fix` and so on (omp also picks them when your request matches), and the hook toggle is `/skill:qf-hook on|off`. A small omp extension (`omp/qualflare.mjs`) tells the skills where the project and plugin live, and shows the coverage nudge at the end of a session, on the same rules as in Claude Code.
+Skills run as `/skill:qf-init`, `/skill:qf-run`, `/skill:qf-fix` and so on (omp also picks them when your request matches), and the hook toggle is `/skill:qf-hook on|off`. A small omp extension (`omp/qualflare.mjs`) tells the skills where the project and plugin live, and shows the coverage nudge as a notice when a turn ends, on the same rules as in Claude Code.
 
 To give omp the Qualflare MCP tools as well, add the server with `/mcp add` (URL `https://api.qualflare.com/mcp`, type `http`), then sign in with `/mcp reauth <name>`.
 

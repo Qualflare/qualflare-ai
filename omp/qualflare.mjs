@@ -28,7 +28,8 @@ export default function qualflare(pi) {
       // Once per change set: a later stop with the same edits stays quiet.
       if (!message || message === lastNudge) return;
       lastNudge = message;
-      if (ctx.hasUI) ctx.ui.notify(message, 'info');
+      // omp 19.4.1 does not display info-level extension notices; warning is shown.
+      if (ctx.hasUI) ctx.ui.notify(message, 'warning');
     } catch {
       // No config, or unreadable: the nudge is opt-in, so stay quiet.
     }

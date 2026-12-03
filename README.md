@@ -109,14 +109,14 @@ To give omp the Qualflare MCP tools as well, add the server with `/mcp add` (URL
 
 ## Tested hosts
 
-This table lists only what has been checked so far. A host feature is advertised once the release acceptance run (Task 9) has exercised this release's code on the real host; until then it is marked pending.
+This table lists what was checked on the real hosts for this release. Anything in the last column has not been verified and is not advertised.
 
-| Host | Version | OS | Verified (date) | Pending Task 9 |
-|------|---------|----|-----------------|----------------|
-| Claude Code | 2.1.284 | Linux (CI) | `plugin validate` and the hook scripts' unit tests, in CI | Live `SessionStart` context and `Stop` nudge in 2.1.284 |
-| Codex CLI | tested with 0.172.0–0.173.0 (its managed app-server self-updates, so hook behaviour is not pinned to one exact version) | macOS | Host behaviour probed with a test skill and test hooks (2026-12-01): symlinked skills in `~/.agents/skills`, `$` skills, `SessionStart` context, `apply_patch` `PostToolUse`, `Stop` `systemMessage`, hook trust via `/hooks`. Installer and hook adapter: unit tests | This release's installer, hooks and skills end to end |
-| OpenCode | 2.4.3 (v2 only) | macOS | Host behaviour probed with a test plugin (2026-12-01–02): plugin directory link, plugin-registered `@` skills, context line, edit-tool events, toast call. Plugin: unit tests | This release's plugin end to end, including whether the reminder toast is visible |
-| omp | 19.4.0 | macOS | Context line reaches the model (live, 2026-12-02). Skills and nudge rules: unit tests | Marketplace install, skills and the end-of-session nudge |
+| Host | Version | OS | Verified live | Not verified |
+|------|---------|----|---------------|--------------|
+| Claude Code | 2.1.284 | macOS | 2026-12-02, plugin loaded with `--plugin-dir` in headless sessions: `SessionStart` context on startup, resume, compaction and a new session; `/qf-init`, `/qf-state`, `/qf-cover`, `/qf-run` with upload, `/qf-fix` and rerun, `/qf-doctor`; the Stop reminder and `/qf-hook off`. `plugin validate` also runs in CI | The marketplace install itself was not re-run. The reminder repeats at every turn end until tests are written, as in 0.22.0 |
+| Codex CLI | 0.172.0 (TUI and app-server) | macOS | 2026-12-03, in a temporary profile with the data directory behind a symlink: install and uninstall, hook trust in `/hooks`, context on startup, after compaction and in a new session, skills as `$qualflare:qf-*`, setup, coverage, run with upload, fix and rerun, doctor, the reminder once per edit set, `$qualflare:qf-hook off` | 0.173.x and later. Uploads need your approval to run outside Codex's sandbox |
+| OpenCode | 2.4.3 (v2 only) | macOS | 2026-12-03, in a temporary profile without the Codex install: install and uninstall, the eight `@` skills listed once each, context including after compaction, setup, coverage, run with upload, fix and rerun, doctor, the reminder toast seen on screen after `write` edits, `qf-hook off` | The reminder after GPT models' `patch` edits (covered by the 2026-12-02 probe and unit tests). Running alongside the Codex install |
+| omp | 19.4.1 | macOS | 2026-12-03, in an isolated profile: marketplace install from a local copy and uninstall, context line, the eight `/skill:qf-*` skills, setup, coverage, run with upload, fix and rerun, doctor, the end-of-turn nudge once per edit set, `/skill:qf-hook off` | Install from the GitHub marketplace |
 
 Windows is not supported by the Codex and OpenCode installer. Hosted, IDE and desktop surfaces have not been tested.
 

@@ -18,16 +18,16 @@ test('the CLAUDE.md plugin tree names every runtime module', () => {
   }
 });
 
-test('README tested-hosts rows show dated evidence and what is pending', () => {
+test('README tested-hosts rows show dated live evidence and what is not verified', () => {
   const readme = read('README.md');
   const section = readme.slice(readme.indexOf('## Tested hosts'), readme.indexOf('\n## ', readme.indexOf('## Tested hosts') + 1));
   const rows = section.split('\n').filter((l) => l.startsWith('|')).map((l) => l.split('|').slice(1, -1).map((c) => c.trim()));
   const [header, , ...body] = rows;
-  assert.deepEqual(header, ['Host', 'Version', 'OS', 'Verified (date)', 'Pending Task 9']);
+  assert.deepEqual(header, ['Host', 'Version', 'OS', 'Verified live', 'Not verified']);
   assert.deepEqual(body.map((r) => r[0]), ['Claude Code', 'Codex CLI', 'OpenCode', 'omp']);
   for (const [host, , , verified, pending] of body) {
-    assert.ok(pending, `${host}: nothing marked pending Task 9`);
-    // Any live claim carries the date it was observed; CI-only rows say CI.
-    assert.match(verified, /\d{4}-\d{2}-\d{2}|in CI/, host);
+    assert.ok(pending, `${host}: nothing listed as not verified`);
+    // Every live claim carries the date it was observed.
+    assert.match(verified, /\d{4}-\d{2}-\d{2}/, host);
   }
 });

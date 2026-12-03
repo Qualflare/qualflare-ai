@@ -2,7 +2,7 @@
 
 ## What is this?
 
-`qualflare-ai` is a Claude Code plugin for [Qualflare](https://qualflare.com), a test management and reporting platform. Users install it via the Claude Code plugin marketplace (or, for Codex and OpenCode, `npx github:Qualflare/qualflare-ai#v<version> install --host codex|opencode`; omp reads the marketplace file) and run `/qf-init` (`$qf-init` in Codex, `@qf-init` in OpenCode) to set up their project.
+`qualflare-ai` is a Claude Code plugin for [Qualflare](https://qualflare.com), a test management and reporting platform. Users install it via the Claude Code plugin marketplace (or, for Codex and OpenCode, `npx github:Qualflare/qualflare-ai#v<version> install --host codex|opencode`; omp reads the marketplace file) and run `/qf-init` (`$qualflare:qf-init` in Codex, `@qf-init` in OpenCode) to set up their project.
 
 ## Plugin structure
 

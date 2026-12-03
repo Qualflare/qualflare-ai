@@ -1,5 +1,5 @@
 {
   "name": "qualflare",
   "description": "Test management & reporting for Claude Code, Codex, OpenCode and omp via Qualflare CLI",
-  "version": "0.22.0"
+  "version": "0.23.0"
 }

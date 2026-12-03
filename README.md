@@ -3,80 +3,106 @@
 [![Phare badge](https://img.shields.io/endpoint?url=https%3A%2F%2Fstatus.qualflare.com%2Fshield-badges%2Fstatus.json&style=flat)](https://status.qualflare.com)
 [![Phare badge](https://img.shields.io/endpoint?url=https%3A%2F%2Fstatus.qualflare.com%2Fshield-badges%2Favailability.json&style=flat)](https://status.qualflare.com)
 
-> AI-powered test coverage, inside Claude Code, Codex, OpenCode and omp.
+> AI-powered test coverage in Claude Code, Codex CLI, OpenCode and omp.
 
-When Claude writes code in your project, it should also write the tests. Qualflare makes that the default: generate coverage for what you changed, run your test suite, fix what breaks, and report it all to your Qualflare dashboard — without switching context.
+When your coding agent writes code, it should also write the tests. Qualflare makes that the default. It generates coverage for what you changed, runs your test suite, fixes what breaks and reports the results to your Qualflare dashboard, all from your agent's chat. The same skills run in all four agents.
 
 One-time setup, then just code.
 
-## Quick start
+## How it works
 
-Before you begin, install the [Qualflare CLI](#installing-the-qualflare-cli) — you'll authenticate per project from your shell with `qf login` once setup tells you which identifiers to use.
+1. **`qf-init`**, once per project. It detects your tech stack, reads your package layout, derives one CLI identifier per package and writes a state file, so every later session starts with context about your tests. At the end it prints the `qf login <identifier>` commands to run in your terminal. It never asks for your token in the chat.
+2. **`qf-cover`** after you write code. It adds tests for the source files you changed.
+3. **`qf-run`** when you're ready to verify. It runs your tests and uploads the results to Qualflare.
+4. **`qf-fix`** when tests are red. It patches your code until they pass.
 
-Using Codex, OpenCode or omp instead? See [Using it in Codex](#using-it-in-codex), [Using it in OpenCode](#using-it-in-opencode) and [Using it in omp](#using-it-in-omp).
+Each host spells skill names its own way, for example `/qf-cover` or `$qualflare:qf-cover`. See [Skills](#skills).
 
-Add the plugin to Claude Code:
+## Before you start
+
+You need a supported host ([Claude Code](https://claude.ai/code), Codex CLI, OpenCode 2.4.3+ or [omp](https://omp.sh)) and the Qualflare CLI, `qf`, on your PATH.
+
+**Install `qf`.** Pick one:
+
+```bash
+# macOS / Linux: Homebrew
+brew install qualflare/tap/qf
+
+# Docker
+docker pull ghcr.io/qualflare/qf:latest
+```
+
+Or download the pre-built binary for your OS from [github.com/Qualflare/qualflare-cli/releases](https://github.com/Qualflare/qualflare-cli/releases), extract it and put `qf` on your PATH. Check the install with `qf version`. `qf-run` will not continue until `qf` is on your PATH.
+
+**Sign in, in your own terminal.** Qualflare saves a sign-in per project locally. After `qf-init` prints your identifiers, register each one:
+
+```bash
+qf login <identifier>
+```
+
+`qf login` opens your browser: sign in to Qualflare, pick the project and approve. On an SSH or remote machine, add `--no-browser`, open the link it prints on any device and paste the code at the hidden prompt.
+
+- Don't paste tokens or codes into the agent chat. The chat is sent to the model and saved in the session transcript.
+- Don't pass a token as a command-line argument. Shell history and the process list keep it.
+
+In a monorepo, each package gets its own identifier, so run `qf login` once per package. Sign-ins live in `~/.config/qualflare/config.toml` and renew themselves. Revoke one under Project Settings › Access Tokens › Connected apps. In CI, put a project access token in `QF_TOKEN` instead.
+
+`QF_API_KEY` is no longer read by the CLI. Remove it from your environment if you have it set.
+
+## Install
+
+Pick your host. Every block has the same parts: install, run a skill, update, uninstall, and notes for that host. After installing, run `qf-init` once in your project root.
+
+Codex CLI and OpenCode share a small installer, run with `npx`. It needs Node 20 or newer and runs on macOS and Linux.
+
+### Claude Code
+
+**Install**
 
 ```
 /plugin marketplace add Qualflare/qualflare-ai
-```
-
-Install it in your current project:
-
-```
 /plugin install qualflare@qualflare
 ```
 
-Run setup once in your project root:
+**Run a skill:** `/qf-init`, `/qf-cover`, `/qf-run` and so on.
 
-```
-/qf-init
-```
+**Update:** `/plugin update qualflare`
 
-That's it. `/qf-init` detects your tech stack, reads your package layout, derives a CLI identifier per package, and writes a state file so every future session starts with full context about your tests. At the end, it tells you exactly which `qf login <identifier>` commands to run in your terminal before your first `/qf-run`. It never asks for your token in the chat.
+**Uninstall:** `/plugin uninstall qualflare@qualflare`
 
-## What you can do
+**Good to know:** the reminder toggle is a skill now, still invoked as `/qf-hook`.
 
-Every skill runs from your agent's chat — no config files. The table uses Claude Code's `/qf-...` spelling; see the host sections below for how each host invokes them (`$qualflare:qf-cover` in Codex, `@qf-cover` in OpenCode, `/skill:qf-cover` in omp).
+### Codex CLI
 
-| Command | When to use it |
-|---------|----------------|
-| `/qf-init` | Once, to set up a new project — detects frameworks, counts test files, and optionally enables the coverage nudge |
-| `/qf-cover [path or glob]` | After writing code — generates tests for the source files you just changed |
-| `/qf-run [slug, path, or report-path slug]` | When you're ready to verify — runs your test suite and uploads results to Qualflare. Pass a report file you produced yourself (e.g. `/qf-run zap-report.json zap`) to upload it directly |
-| `/qf-fix [slug or path]` | When tests are red — analyzes the last run and patches your code until they pass |
-| `/qf-doctor` | When something feels wrong — health check covering CLI, auth, config, slug drift, and file-count drift |
-| `/qf-update [slug or path]` | When you've added test files — refreshes counts without re-running full setup |
-| `/qf-state` | When you want to see what Qualflare knows — shows frameworks, file counts, and hook status |
-| `/qf-hook on\|off` | Any time (still `/qf-hook` in Claude Code, now a skill) — toggle the end-of-session coverage nudge on or off |
-
-## Using it in Codex
-
-Codex CLI has no plugin install command, so a small installer registers the skills in `~/.agents/skills` and the hooks in `${CODEX_HOME:-~/.codex}/hooks.json`. It needs Node 20 or newer and runs on macOS and Linux.
+**Install**
 
 ```sh
 npx --yes github:Qualflare/qualflare-ai#v0.23.0 install --host codex
 ```
 
-The installer lists each hook it added. Codex does not run a hook until you trust it, so open Codex and review them in `/hooks` instead of accepting the one-keypress startup prompt blindly. Every upgrade changes the hook command, so Codex asks you to review again.
+Codex CLI has no plugin install command, so the installer registers the skills in `~/.agents/skills` and the hooks in `${CODEX_HOME:-~/.codex}/hooks.json`. It lists each hook it added.
 
-Trust the hooks **before** you run `$qualflare:qf-init`. Until they are trusted there is no Qualflare context in the session, and `$qualflare:qf-init` falls back to writing `CLAUDE.md`, which Codex does not read. (`$qualflare:qf-doctor` reports a "Session integration" warning when the context is missing.)
+Then open Codex and trust the hooks in `/hooks`. Codex does not run a hook until you trust it, so review them there instead of accepting the one-keypress startup prompt blindly. Do this **before** you run `$qualflare:qf-init`. Until the hooks are trusted there is no Qualflare context in the session, and `$qualflare:qf-init` falls back to writing `CLAUDE.md`, which Codex does not read. (`$qualflare:qf-doctor` warns about this under "Session integration".)
 
-Invoke skills with a `$` mention: `$qualflare:qf-init`, `$qualflare:qf-cover`, `$qualflare:qf-run`, `$qualflare:qf-fix`, `$qualflare:qf-doctor`, `$qualflare:qf-update`, `$qualflare:qf-state`, `$qualflare:qf-hook on|off`. Codex lists them under the plugin namespace `qualflare:` — type `$qf` and pick from the popup. `$qualflare:qf-init` writes its project instructions to `AGENTS.md`.
+**Run a skill:** `$qualflare:qf-init`, `$qualflare:qf-cover` and so on. Codex lists the skills under the plugin namespace `qualflare:`, so type `$qf` and pick from the popup.
 
-Codex's default sandbox blocks network access, so the first upload in `$qualflare:qf-run` (`qf <identifier> collect`) needs you to approve running it outside the sandbox (or allow `qf` commands).
+**Update:** run the install command with the new version tag, then re-trust the hooks in `/hooks`. Every upgrade changes the hook command, so Codex asks you to review them again.
 
-| Action | Command |
-|--------|---------|
-| Update | Run the install command with the new version tag, then re-trust the changed hooks in `/hooks` |
-| Uninstall | `npx --yes github:Qualflare/qualflare-ai#v0.23.0 uninstall --host codex` |
-| Check what is installed | `npx --yes github:Qualflare/qualflare-ai#v0.23.0 status` |
+**Uninstall:** `npx --yes github:Qualflare/qualflare-ai#v0.23.0 uninstall --host codex`
 
-The installer only removes what it recorded as its own and never touches your Codex `config.toml` or trust settings. It stops before writing anything if a `qf-*` skill name is taken by something it did not install, if `hooks.json` is not valid JSON in the Codex shape, or if you edited one of its installed files (it names the file: restore or remove it, then run the installer again). If you change `CODEX_HOME` between installs, it removes its hooks from the old `hooks.json`.
+To see what is installed: `npx --yes github:Qualflare/qualflare-ai#v0.23.0 status`
 
-## Using it in OpenCode
+**Good to know**
 
-Qualflare supports OpenCode **2.4.3 or newer (v2 only)**. `opencode-ai@latest` on npm is still v1 and is not supported: if the `opencode` on your `PATH` reports version 1.x, the installer stops with "OpenCode 2.x required".
+- Codex's default sandbox blocks network access. The first upload in `$qualflare:qf-run` (`qf <identifier> collect`) needs you to approve running it outside the sandbox, or to allow `qf` commands.
+- The installer only removes what it recorded as its own, and never touches your Codex `config.toml` or trust settings. It stops before writing anything if a `qf-*` skill name is taken by something it did not install, if `hooks.json` is not valid JSON in the Codex shape, or if you edited one of its installed files. It names the file: restore or remove it, then run the installer again.
+- If you change `CODEX_HOME` between installs, the installer removes its hooks from the old `hooks.json`.
+
+### OpenCode
+
+**Install**
+
+Qualflare supports OpenCode **2.4.3 or newer (v2 only)**. `opencode-ai@latest` on npm is still v1 and is not supported: if the `opencode` on your PATH reports version 1.x, the installer stops with "OpenCode 2.x required".
 
 ```sh
 npx --yes github:Qualflare/qualflare-ai#v0.23.0 install --host opencode
@@ -84,161 +110,147 @@ npx --yes github:Qualflare/qualflare-ai#v0.23.0 install --host opencode
 
 This links the plugin into `${XDG_CONFIG_HOME:-~/.config}/opencode/plugins/qualflare-ai`. Then restart OpenCode's service (`opencode serve --service`): quit OpenCode and stop the background service first, because it keeps running after the TUI exits. Do this after every install or upgrade.
 
-To invoke a skill, type `@` and pick `qf-cover` (or another `qf-*` skill) from the list. Typing `@qf-cover` on its own does not load the skill. Project instructions go to `AGENTS.md`.
+**Run a skill:** type `@` and pick `qf-cover` (or another `qf-*` skill) from the list. Typing `@qf-cover` on its own does not load the skill.
 
-| Action | Command |
-|--------|---------|
-| Update | Run the install command with the new version tag, then restart the service |
-| Uninstall | `npx --yes github:Qualflare/qualflare-ai#v0.23.0 uninstall --host opencode` |
-| Check what is installed | `npx --yes github:Qualflare/qualflare-ai#v0.23.0 status` |
+**Update:** run the install command with the new version tag, then restart the service.
 
-Known limitation: the coverage reminder keeps its list of edited files in memory. If OpenCode unloads an idle plugin (after about 1 hour) or its service restarts, the reminder forgets the edits made before that point.
+**Uninstall:** `npx --yes github:Qualflare/qualflare-ai#v0.23.0 uninstall --host opencode`
 
-## Using it in omp
+To see what is installed: `npx --yes github:Qualflare/qualflare-ai#v0.23.0 status`
 
-The same plugin works in [omp](https://omp.sh), which reads this repository's marketplace file:
+**Good to know:** the coverage reminder keeps its list of edited files in memory. If OpenCode unloads an idle plugin (after about 1 hour) or its service restarts, the reminder forgets the edits made before that point.
+
+### omp
+
+**Install**
+
+[omp](https://omp.sh) reads this repository's marketplace file:
 
 ```sh
 omp plugin marketplace add Qualflare/qualflare-ai
 omp plugin install qualflare@qualflare
 ```
 
-Skills run as `/skill:qf-init`, `/skill:qf-run`, `/skill:qf-fix` and so on (omp also picks them when your request matches), and the hook toggle is `/skill:qf-hook on|off`. A small omp extension (`omp/qualflare.mjs`) tells the skills where the project and plugin live, and shows the coverage nudge as a notice when a turn ends, on the same rules as in Claude Code.
+**Run a skill:** `/skill:qf-init`, `/skill:qf-cover` and so on. omp also picks a skill when your request matches it.
 
-To give omp the Qualflare MCP tools as well, add the server with `/mcp add` (URL `https://api.qualflare.com/mcp`, type `http`), then sign in with `/mcp reauth <name>`.
+**Update:** the `upgrade` action of `omp plugin` (see `omp plugin --help`).
 
-## Tested hosts
+**Uninstall:** the `uninstall` action of `omp plugin`. `omp plugin list` shows the installed name.
 
-This table lists what was checked on the real hosts for this release. Anything in the last column has not been verified and is not advertised.
+**Good to know**
 
-| Host | Version | OS | Verified live | Not verified |
-|------|---------|----|---------------|--------------|
-| Claude Code | 2.1.284 | macOS | 2026-12-02, plugin loaded with `--plugin-dir` in headless sessions: `SessionStart` context on startup, resume, compaction and a new session; `/qf-init`, `/qf-state`, `/qf-cover`, `/qf-run` with upload, `/qf-fix` and rerun, `/qf-doctor`; the Stop reminder and `/qf-hook off`. `plugin validate` also runs in CI | The marketplace install itself was not re-run. The reminder repeats at every turn end until tests are written, as in 0.22.0 |
-| Codex CLI | 0.172.0 (TUI and app-server) | macOS | 2026-12-03, in a temporary profile with the data directory behind a symlink: install and uninstall, hook trust in `/hooks`, context on startup, after compaction and in a new session, skills as `$qualflare:qf-*`, setup, coverage, run with upload, fix and rerun, doctor, the reminder once per edit set, `$qualflare:qf-hook off` | 0.173.x and later. Uploads need your approval to run outside Codex's sandbox |
-| OpenCode | 2.4.3 (v2 only) | macOS | 2026-12-03, in a temporary profile without the Codex install: install and uninstall, the eight `@` skills listed once each, context including after compaction, setup, coverage, run with upload, fix and rerun, doctor, the reminder toast seen on screen after `write` edits, `qf-hook off` | The reminder after GPT models' `patch` edits (covered by the 2026-12-02 probe and unit tests). Running alongside the Codex install |
-| omp | 19.4.1 | macOS | 2026-12-03, in an isolated profile: marketplace install from a local copy and uninstall, context line, the eight `/skill:qf-*` skills, setup, coverage, run with upload, fix and rerun, doctor, the end-of-turn nudge once per edit set, `/skill:qf-hook off` | Install from the GitHub marketplace |
+- A small omp extension (`omp/qualflare.mjs`) tells the skills where the project and plugin live, and shows the coverage reminder when a turn ends.
+- To give omp the Qualflare MCP tools as well, add the server with `/mcp add` (URL `https://api.qualflare.com/mcp`, type `http`), then sign in with `/mcp reauth <name>`.
 
-Windows is not supported by the Codex and OpenCode installer. Hosted, IDE and desktop surfaces have not been tested.
+## Skills
 
-## The coverage nudge
+Every skill runs from your agent's chat. There are no config files to edit.
 
-When enabled during `/qf-init`, a quiet nudge appears at the end of any session where you edited source files without touching the tests:
+| Skill | When to use it | Arguments |
+|-------|----------------|-----------|
+| `qf-init` | Once, to set up a project. Detects frameworks, counts test files and optionally turns on the coverage reminder | none |
+| `qf-cover` | After writing code. Generates tests for the source files you just changed | `[path or glob]` |
+| `qf-run` | When you're ready to verify. Runs your test suite and uploads the results to Qualflare. To upload a report file you produced yourself, pass it with its slug, e.g. `qf-run zap-report.json zap` | `[slug, path, or report-path slug]` |
+| `qf-fix` | When tests are red. Analyzes the last run and patches your code until the tests pass | `[slug or path]` |
+| `qf-doctor` | When something feels wrong. Checks the CLI, auth, config, slug drift and file-count drift | none |
+| `qf-update` | When you've added test files. Refreshes the counts without re-running setup | `[slug or path]` |
+| `qf-state` | When you want to see what Qualflare knows. Shows frameworks, file counts and hook status | none |
+| `qf-hook` | Any time. Turns the [coverage reminder](#coverage-reminder) on or off | `on\|off` |
+
+How each host invokes a skill, and where `qf-init` writes the project instructions:
+
+| Host | Example | Instructions file |
+|------|---------|-------------------|
+| Claude Code | `/qf-cover` | `CLAUDE.md` |
+| Codex CLI | `$qualflare:qf-cover` (type `$qf` and pick from the popup) | `AGENTS.md` |
+| OpenCode | `@qf-cover`, picked from the `@` list | `AGENTS.md` |
+| omp | `/skill:qf-cover` | `CLAUDE.md` |
+
+## Coverage reminder
+
+The reminder is off by default. `qf-init` offers to turn it on. Once on, it appears at the end of a turn or session in which you edited source files without touching the tests:
 
 ```
 🔍 Qualflare: 3 source file(s) changed without test updates. Run /qf-cover to add coverage.
 ```
 
-It only fires when something worth covering was changed — trivial edits, config files, and type definitions don't count. Toggle it any time with `/qf-hook off` (`$qualflare:qf-hook off` in Codex; in OpenCode pick `@qf-hook` from the `@` list and type `off`; `/skill:qf-hook off` in omp).
+The wording uses your host's own skill syntax. Trivial edits, config files and type definitions don't count. Each host tracks edits made through its own edit tools: Codex `apply_patch`, and OpenCode `write`, `edit` and `patch` (the `patch` path, used by GPT models, is not verified live yet; see [Tested hosts](#tested-hosts)).
 
-The reminder is passive and off by default. It never blocks the session, sends a prompt, runs tests or uploads anything, and it only appears at the end of a turn or session in which you edited source files without touching tests. Codex and OpenCode track edits made through their own edit tools (Codex `apply_patch`; OpenCode `write`, `edit` and `patch`); the wording points at that host's own invocation.
+The reminder is passive. It never blocks the session, sends a prompt, runs tests or uploads anything.
+
+| Host | How it shows | Turn it on or off |
+|------|--------------|-------------------|
+| Claude Code | A Stop hook message | `/qf-hook on\|off` |
+| Codex CLI | A hook message | `$qualflare:qf-hook on\|off` |
+| OpenCode | A toast | Pick `@qf-hook` from the `@` list, then type `on` or `off` |
+| omp | A notice when a turn ends | `/skill:qf-hook on\|off` |
 
 ## Supported frameworks
 
 If your tests run with any of these, Qualflare has you covered.
 
-**Unit** — `jest` · `vitest` · `mocha` · `golang` · `python` (pytest) · `rspec` · `phpunit` · `testng`
+**Unit:** `jest` · `vitest` · `mocha` · `golang` · `python` (pytest) · `rspec` · `phpunit` · `testng`
 
-**BDD** — `cucumber` · `karate`
+**BDD:** `cucumber` · `karate`
 
-**End-to-end** — `playwright` · `cypress` · `selenium` · `testcafe` · `maestro` · `xctest` · `espresso` · `detox` · `webdriverio` · `appium` · `flutter`
+**End-to-end:** `playwright` · `cypress` · `selenium` · `testcafe` · `maestro` · `xctest` · `espresso` · `detox` · `webdriverio` · `appium` · `flutter`
 
-**API** — `newman` · `k6`
+**API:** `newman` · `k6`
 
-**Security** — `zap` · `trivy` · `snyk` · `sonarqube`
+**Security:** `zap` · `trivy` · `snyk` · `sonarqube`
 
-**Generic** — `junit` (any JUnit XML) · `ctrf` ([Common Test Report Format](https://ctrf.io) JSON) · `qualflare-json` (output of Qualflare's own reporters)
+**Generic:** `junit` (any JUnit XML) · `ctrf` ([Common Test Report Format](https://ctrf.io) JSON) · `qualflare-json` (output of Qualflare's own reporters)
 
-`/qf-run` runs `jest`, `mocha`, `python`, `golang`, `playwright`, `cypress`, `rspec`, `phpunit`, `junit` (Maven/Gradle) and `cucumber` for you, writing each in the report format the Qualflare CLI parses. Cypress reports are Mochawesome JSON, so add `mochawesome` as a dev dependency. For every other framework, produce the tool's report yourself and upload it with `/qf-run <report-path> <slug>`.
+`qf-run` runs `jest`, `mocha`, `python`, `golang`, `playwright`, `cypress`, `rspec`, `phpunit`, `junit` (Maven/Gradle) and `cucumber` for you, writing each in the report format the Qualflare CLI parses. Cypress reports are Mochawesome JSON, so add `mochawesome` as a dev dependency. For every other framework, produce the tool's report yourself and upload it with `qf-run <report-path> <slug>`.
 
-`/qf-init` records Vitest packages under the `jest` slug, which reads the same report. Multi-framework monorepos work too — `/qf-init` detects each workspace and tracks them separately.
+`qf-init` records Vitest packages under the `jest` slug, which reads the same report. Multi-framework monorepos work too: `qf-init` detects each workspace and tracks them separately.
 
-## Requirements
+## Project state
 
-Before running `/qf-init`, make sure you have:
+`qf-init` creates a `.qualflare/` directory in your project root:
 
-- A supported host: [Claude Code](https://claude.ai/code), Codex CLI, OpenCode 2.4.3+ or [omp](https://omp.sh)
-- **Qualflare CLI (`qf`)** — installed and on your PATH (see below)
-- A Qualflare sign-in per identifier — `/qf-init` tells you which identifiers your project needs and prints the exact `qf login` commands to run.
-
-### Authentication
-
-Qualflare saves a sign-in per project locally. After `/qf-init` prints your identifiers, register each one **in your own terminal**:
-
-```bash
-qf login <identifier>
+```
+.qualflare/
+├── test-state.md    # framework and file-count context (commit)
+├── config.json      # hook preference (commit)
+└── results/         # raw test-runner output uploaded by qf collect (gitignore)
 ```
 
-`qf login` opens your browser: sign in to Qualflare, pick the project and approve. On an SSH or remote machine, add `--no-browser`, open the link it prints on any device and paste the code at the hidden prompt. Don't paste tokens or codes into the agent chat (the chat is sent to the model and saved in the session transcript), and don't pass a token as a command-line argument (shell history and the process list keep it).
+Add `.qualflare/results/` to your `.gitignore`. Commit the other two files: they give every session the context it needs without running setup again.
 
-In a monorepo, each package gets its own identifier — run `qf login` once per package. Sign-ins live in `~/.config/qualflare/config.toml` after login and renew themselves; revoke one under Project Settings › Access Tokens › Connected apps. In CI, use a project access token in `QF_TOKEN` instead.
+`qf-run` uploads to the environment named by `QF_ENVIRONMENT` if you set it, and otherwise to `development`, which every Qualflare project starts with. Qualflare rejects an environment name your project doesn't have.
 
-`QF_API_KEY` is no longer read by the CLI — remove it from your environment if you have it set.
+## Troubleshooting
 
-### Installing the Qualflare CLI
+Run `qf-doctor` first. It checks the things that break most often:
 
-**macOS / Linux — Homebrew:**
-
-```bash
-brew install qualflare/tap/qf
-```
-
-**All platforms — binary download:**
-
-Download the pre-built binary for your OS from [github.com/Qualflare/qualflare-cli/releases](https://github.com/Qualflare/qualflare-cli/releases), extract it, and place `qf` somewhere on your PATH.
-
-**Docker:**
-
-```bash
-docker pull ghcr.io/qualflare/qf:latest
-```
-
-Verify the install with `qf version`. `/qf-run` will not continue until `qf` is on your PATH.
-
-### Environments
-
-`/qf-run` uploads to the environment named by `QF_ENVIRONMENT` if you set it, and otherwise to `development`, which every Qualflare project starts with. Qualflare rejects an environment name your project doesn't have.
-
-## When something's off
-
-Run `/qf-doctor` first. It checks the things that break most often:
-
-- Is `qf` installed and available on your PATH?
+- Is `qf` installed and on your PATH?
 - Is each package's identifier configured locally (`qf projects` lists them)?
 - Is your `test-state.md` still current, or has the project drifted since setup?
 - Do the framework slugs in the plugin match the installed CLI?
 
-Most issues are a missing CLI or a missing `qf login`. Fix what the doctor flags and re-run.
+Most issues are a missing CLI or a missing `qf login`. Fix what the doctor flags and run it again.
 
-## How it stores state
+## Tested hosts
 
-`/qf-init` creates a `.qualflare/` directory in your project root:
+What was checked on the real hosts for this release. Anything in the last column has not been verified and is not advertised.
 
-```
-.qualflare/
-├── test-state.md    # framework + file-count context — commit this
-├── config.json      # hook preference — commit this
-└── results/         # raw test-runner output uploaded by qf collect — gitignore this
-```
+| Host | Version tested | Date | Not verified yet |
+|------|----------------|------|------------------|
+| Claude Code | 2.1.284 | 2026-12-02 | Marketplace install (the run loaded the plugin from a local directory); the reminder repeats at every turn end until tests are written, as in 0.22.0 |
+| Codex CLI | 0.172.0 (app-server updated itself to 0.173.0 during the run) | 2026-12-03 | Versions newer than 0.173.0 |
+| OpenCode | 2.4.3 (v2 only) | 2026-12-03 | The reminder after GPT models' `patch` edits; running alongside the Codex install |
+| omp | 19.4.1 | 2026-12-03 | Install from the GitHub marketplace (the run used a local copy) |
 
-Add `.qualflare/results/` to your `.gitignore`. The other two files are meant to be committed — they give every session the context it needs without running setup again.
+On all four hosts, on macOS, the run covered setup, coverage, run with upload, fix and rerun, doctor, and the reminder and its toggle. Codex CLI, OpenCode and omp also ran install and uninstall. Full detail is in the [v0.23.0 release notes](https://github.com/Qualflare/qualflare-ai/releases/tag/v0.23.0).
 
-## Updating
-
-Claude Code — pull the latest version at any time:
-
-```
-/plugin update qualflare
-```
-
-Codex and OpenCode: re-run the installer with the new version tag (see their sections above). omp: see `omp plugin --help` (the `upgrade` action).
-
-To remove it, run `/plugin uninstall qualflare@qualflare` in Claude Code or the `uninstall` action of `omp plugin` in omp (`omp plugin --help`; `omp plugin list` shows the installed name).
+Windows is not supported by the Codex and OpenCode installer. Hosted, IDE and desktop surfaces have not been tested.
 
 ## Contributing
 
-Bug reports and pull requests are welcome — open an issue at [github.com/Qualflare/qualflare-ai/issues](https://github.com/Qualflare/qualflare-ai/issues).
+Bug reports and pull requests are welcome. Open an issue at [github.com/Qualflare/qualflare-ai/issues](https://github.com/Qualflare/qualflare-ai/issues).
 
-For development notes — how to test the hook, how to add a new framework, how to cut a release — see [`CLAUDE.md`](./CLAUDE.md).
+For development notes (how to test the hook, how to add a new framework, how to cut a release), see [`CLAUDE.md`](./CLAUDE.md).
 
 ## License
 

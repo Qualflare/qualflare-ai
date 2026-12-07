@@ -59,7 +59,9 @@ qualflare-ai/
 │   ├── check-skills.mjs          # Static checks on skill markdown
 │   ├── check-qf-commands.mjs     # Probes every qf command/flag in skills against a built qf (--bin, --cli-dir) and checks markers and reserved names in the CLI source
 │   ├── check-report-fixtures.sh  # qf validate every report fixture (needs qf)
-│   ├── release.sh
+│   ├── release.sh                # Release: guards, version + README pin bump, qfroot commit and annotated tag
+│   ├── release-guards.mjs        # checkRelease (main, clean, up to date, tag absent, version greater) and bumpReadmePins
+│   ├── run-tests.mjs             # `npm test`: finds every *.test.mjs itself and runs node --test on them
 │   └── *.test.mjs                # node --test
 └── tests/fixtures/reports/       # Real output of each /qf-run runner command
 ```
@@ -68,7 +70,7 @@ qualflare-ai/
 
 1. Edit the relevant `SKILL.md`.
 2. Run `node scripts/check-skills.mjs` and `npm test`.
-3. Release with `bash scripts/release.sh <version>` — it runs `npm test`, then bumps `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` together.
+3. Release with `bash scripts/release.sh <version>`. It first fetches `origin/main` and stops (`scripts/release-guards.mjs`) unless you are on `main`, the tree is clean (no untracked files either), `HEAD` is `origin/main`, the tag `v<version>` does not exist and `<version>` is greater than `package.json`'s. Then it runs the checks and `npm test`, bumps `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `package.json` together, rewrites every `github:Qualflare/qualflare-ai#v<semver>` install pin in `README.md` (and in `marketplace.json`, should it ever carry one), re-runs `validate-manifests.mjs`, and commits and tags (`git tag -a`) as qfroot through `-c` flags, whatever your git config says.
 4. Push the commit and tag. Claude Code users who run `/plugin update qualflare` get the new version; Codex and OpenCode users re-run the installer with the new `#v<version>` tag.
 
 ### Skills, not commands
@@ -114,13 +116,13 @@ Claude Code (2.1.284 in CI), Codex CLI (tested with 0.172.0–0.173.0; its manag
 ## Testing locally
 
 ```bash
-npm test   # hooks, scripts, omp, lib, lib/install, codex and opencode tests
+npm test   # scripts/run-tests.mjs: every *.test.mjs in the repo
 node scripts/validate-manifests.mjs
 node scripts/check-skills.mjs
 claude plugin validate .
 ```
 
-All tests must pass. `validate-manifests.mjs` fails when `plugin.json`, the
+All tests must pass. `npm test` runs `scripts/run-tests.mjs`, which finds every `*.test.mjs` itself (no shell globs, so a new test directory is picked up without editing `package.json`) and skips `node_modules`, `.git`, `.worktrees`, `.superpowers` and `tests/fixtures`. Run one file with `node --test <file>`. `validate-manifests.mjs` fails when `plugin.json`, the
 `marketplace.json` entry or `package.json` disagree on version (or a `package.json` `exports`/`bin` target is missing), so bump all three (`scripts/release.sh` does). `check-skills.mjs` fails on the skill-markdown defect classes it lists.
 
 ## How to test the plugin locally

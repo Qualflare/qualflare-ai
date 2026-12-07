@@ -41,6 +41,7 @@ qualflare-ai/
 │   ├── frontmatter.mjs      # SKILL.md frontmatter parsing incl. `>`/`|` block scalars (OpenCode skill registration)
 │   ├── main.mjs             # isMain(): realpath-safe CLI entry guard for every script
 │   ├── install/             # Installer logic: Codex skills+hooks, OpenCode plugin link, ownership record (+ file sha256s)
+│   │   └── lock.mjs         # withLock: one installer at a time (<data>/.install.lock); record written before links and hooks
 │   └── *.test.mjs, install/install.test.mjs
 ├── bin/qualflare-ai.mjs     # `install|uninstall --host codex|opencode`, `status` (package.json "bin")
 ├── codex/                   # Codex hook adapter (SessionStart context, PostToolUse edits, Stop reminder)

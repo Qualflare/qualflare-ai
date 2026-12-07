@@ -156,6 +156,14 @@ test('every #v<semver> pin in README.md and .claude-plugin/marketplace.json equa
   }
 });
 
+test('package.json is private and has license and repository', () => {
+  const pkg = JSON.parse(read('package.json'));
+  assert.equal(pkg.private, true);
+  assert.equal(pkg.license, 'Apache-2.0');
+  assert.match(read('LICENSE'), /^\s*Apache License\s+Version 2\.0,/);
+  assert.equal(pkg.repository, 'github:Qualflare/qualflare-ai');
+});
+
 test('docs/host-contracts.md row C8 records a URL and a date', () => {
   const doc = read('docs/host-contracts.md');
   const row = doc.split('\n').find((l) => l.startsWith('| C8 |'));

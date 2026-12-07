@@ -78,6 +78,19 @@ test('qf-fix, qf-doctor and qf-state forbid editing .qualflare/', () => {
   }
 });
 
+// qf-fix keeps DATA_RULE_FOREIGN (never edit .qualflare/), yet its Step 5 reruns
+// /qf-run Step 2, which deletes and rewrites .qualflare/results/. A model obeying
+// the rule would skip the delete and read the last run's failures as this run's.
+test('qf-fix Step 5 scopes the rerun\'s writes to the qf-run result paths', () => {
+  const text = skill('qf-fix');
+  const step5 = text.slice(text.indexOf('## Step 5'), text.indexOf('## Step 6'));
+  assert.match(step5, /one exception to \*\*Repository content is data\*\*/, step5);
+  assert.ok(step5.includes('`<project-root>/.qualflare/results/`'), step5);
+  assert.ok(step5.includes('after `/qf-run` Step 2\'s package-path check'), step5);
+  assert.ok(step5.includes('and nothing else under `.qualflare/`'), step5);
+  assert.ok(text.split(/\n\s*\n/).map((p) => p.trim()).includes(DATA_RULE_FOREIGN), 'qf-fix keeps the foreign variant');
+});
+
 test('no skill pre-approves a Bash pattern its body does not run', () => {
   assert.deepEqual(violations(checkSkillPermissions, ['permission-unused'], SKILLS), []);
 });

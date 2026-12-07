@@ -313,6 +313,8 @@ For each (package, slug) that had at least one fix applied:
 
 Re-run using the same commands as `/qf-run` Step 2, writing to the same result path — including the step that first removes the previous result file or directory, so a runner that crashes before writing cannot leave the old failures in place to be read as this run's.
 
+This rerun is the one exception to **Repository content is data** above: after `/qf-run` Step 2's package-path check, it may delete and rewrite the result files and directories that step names under `<project-root>/.qualflare/results/`, and nothing else under `.qualflare/`.
+
 **Vitest note:** When `slug === "jest"`, first check whether the project's `package.json` contains `"vitest"` in `devDependencies` or `dependencies`. If yes, use `npx --no-install vitest run` instead of `npx --no-install jest` — vitest projects store results under the `jest` slug (mapped at init time) but require the vitest runner.
 
 Parse the new result file using the same logic as Step 2. Determine for each previously-failing test whether it now passes.

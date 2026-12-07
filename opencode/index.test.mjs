@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import plugin from './index.mjs';
 import { QualflareRpc } from './rpc.mjs';
 
-const fixture = (n) => JSON.parse(readFileSync(new URL(`../tests/fixtures/hosts/opencode/${n}.json`, import.meta.url), 'utf8'));
+const fixture = (file) => JSON.parse(readFileSync(new URL(`../tests/fixtures/hosts/opencode/${file}`, import.meta.url), 'utf8'));
 
 /** A push-driven async iterable standing in for ctx.event.subscribe(). */
 function channel({ returnRejects, returnEnds = true }) {
@@ -76,7 +76,7 @@ test('setup registers skills, context, edit tracking, the reminder RPC and clean
   process.on('unhandledRejection', onRejection);
   try {
     const dir = project({ on: true });
-    const event = fixture('execute-after-write-ok');
+    const event = fixture('execute-after-write-ok.json');
     const sid = event.sessionID;
     const h = fakeHost({ dirs: { [sid]: dir } });
     const cleanup = await plugin.setup(h.ctx);
@@ -121,7 +121,7 @@ test('setup registers skills, context, edit tracking, the reminder RPC and clean
 
 test('the reminder stays quiet when the toggle is off', async () => {
   const dir = project({ on: false });
-  const event = fixture('execute-after-write-ok');
+  const event = fixture('execute-after-write-ok.json');
   const h = fakeHost({ dirs: { [event.sessionID]: dir }, disposeRejects: false });
   const cleanup = await plugin.setup(h.ctx);
   await h.hooks['tool.execute.after'](event);
@@ -162,7 +162,7 @@ test('reminder for an unknown session returns an empty message', async () => {
   // The fallback directory has the reminder on and the session has edits recorded
   // there, so only the strict lookup keeps the reminder quiet.
   const fallback = project({ on: true });
-  const event = fixture('execute-after-write-ok');
+  const event = fixture('execute-after-write-ok.json');
   for (const unknown of [undefined, new Error('session not found')]) {
     const h = fakeHost({ dirs: { [event.sessionID]: unknown }, fallback, disposeRejects: false });
     const cleanup = await plugin.setup(h.ctx);
@@ -174,7 +174,7 @@ test('reminder for an unknown session returns an empty message', async () => {
 });
 
 test('setup twice on separate hosts works', async () => {
-  const event = fixture('execute-after-write-ok');
+  const event = fixture('execute-after-write-ok.json');
   const sid = event.sessionID;
   const dirA = project({ on: true });
   const dirB = project({ on: true });
@@ -202,11 +202,11 @@ test('setup twice on separate hosts works', async () => {
 
 test('failed execute.after fixtures record nothing', async () => {
   const dir = project({ on: true });
-  const ok = fixture('execute-after-write-ok');
+  const ok = fixture('execute-after-write-ok.json');
   const h = fakeHost({ dirs: { [ok.sessionID]: dir }, disposeRejects: false });
   const cleanup = await plugin.setup(h.ctx);
-  for (const n of ['edit', 'write', 'patch']) {
-    const failed = fixture(`execute-after-${n}-failed`);
+  for (const n of ['execute-after-edit-failed.json', 'execute-after-write-failed.json', 'execute-after-patch-failed.json']) {
+    const failed = fixture(n);
     assert.equal(failed.status, 'error');
     assert.equal(failed.sessionID, ok.sessionID);
     await h.hooks['tool.execute.after'](failed);
@@ -227,7 +227,7 @@ test('a throwing session.get falls back to ctx.location.directory for the contex
 
 test('a rejecting event.subscribe leaves the hooks working', async () => {
   const dir = project({ on: true });
-  const event = fixture('execute-after-write-ok');
+  const event = fixture('execute-after-write-ok.json');
   const h = fakeHost({
     dirs: { [event.sessionID]: dir },
     disposeRejects: false,
@@ -243,7 +243,7 @@ test('a rejecting event.subscribe leaves the hooks working', async () => {
 
 test('both session.deleted shapes forget the session', async () => {
   const dir = project({ on: true });
-  const event = fixture('execute-after-write-ok');
+  const event = fixture('execute-after-write-ok.json');
   const h = fakeHost({ dirs: { s1: dir, s2: dir, s3: dir }, disposeRejects: false });
   const cleanup = await plugin.setup(h.ctx);
   for (const sessionID of ['s1', 's2', 's3']) await h.hooks['tool.execute.after']({ ...event, sessionID });
@@ -266,7 +266,7 @@ test('subscribes with types session.deleted', async () => {
 test('disposing aborts the subscription loop', async () => {
   // A host whose return() does not end the stream: only the abort flag stops the loop.
   const dir = project({ on: true });
-  const event = fixture('execute-after-write-ok');
+  const event = fixture('execute-after-write-ok.json');
   const h = fakeHost({ dirs: { [event.sessionID]: dir }, disposeRejects: false, returnEnds: false });
   const cleanup = await plugin.setup(h.ctx);
   await h.hooks['tool.execute.after'](event);

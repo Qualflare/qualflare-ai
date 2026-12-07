@@ -9,26 +9,28 @@ import { OPENCODE_REMINDER_INVOKE } from '../lib/context.mjs';
 import { QualflareRpc } from './rpc.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const fixture = (n) => JSON.parse(readFileSync(join(repoRoot, 'tests/fixtures/hosts/opencode', `${n}.json`), 'utf8'));
+const fixture = (file) => JSON.parse(readFileSync(join(repoRoot, 'tests/fixtures/hosts/opencode', file), 'utf8'));
 const DIR = '/home/dev/shop';
 
 test('write', () => {
-  assert.deepEqual(editsFromToolEvent(fixture('execute-after-write-ok'), DIR), [{ path: '/home/dev/shop/src/discount.js', trivial: false }]);
+  assert.deepEqual(editsFromToolEvent(fixture('execute-after-write-ok.json'), DIR), [{ path: '/home/dev/shop/src/discount.js', trivial: false }]);
 });
 
 test('edit with one-line replace is trivial', () => {
-  assert.deepEqual(editsFromToolEvent(fixture('execute-after-edit-ok'), DIR), [{ path: '/home/dev/shop/src/cart.js', trivial: true }]);
+  assert.deepEqual(editsFromToolEvent(fixture('execute-after-edit-ok.json'), DIR), [{ path: '/home/dev/shop/src/cart.js', trivial: true }]);
 });
 
 test('patch (GPT family)', () => {
-  assert.deepEqual(editsFromToolEvent(fixture('execute-after-patch-ok'), DIR), [
+  assert.deepEqual(editsFromToolEvent(fixture('execute-after-patch-ok.json'), DIR), [
     { path: '/home/dev/shop/src/tax.js', trivial: false },
     { path: '/home/dev/shop/src/cart.js', trivial: true },
   ]);
 });
 
 test('failed calls record nothing', () => {
-  for (const n of ['write', 'edit', 'patch']) assert.deepEqual(editsFromToolEvent(fixture(`execute-after-${n}-failed`), DIR), []);
+  for (const n of ['execute-after-write-failed.json', 'execute-after-edit-failed.json', 'execute-after-patch-failed.json']) {
+    assert.deepEqual(editsFromToolEvent(fixture(n), DIR), [], n);
+  }
 });
 
 test('other tools and malformed events yield []', () => {
@@ -134,5 +136,5 @@ test('the reminder RPC input schema requires exactly sessionID', () => {
   assert.deepEqual(input.properties, { sessionID: { type: 'string' } });
   assert.equal(input.additionalProperties, false);
   // The TUI sends { sessionID } taken from the live event (O5).
-  assert.deepEqual(Object.keys(fixture('execution-succeeded').data), ['sessionID']);
+  assert.deepEqual(Object.keys(fixture('execution-succeeded.json').data), ['sessionID']);
 });

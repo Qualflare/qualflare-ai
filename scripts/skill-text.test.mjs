@@ -218,3 +218,66 @@ test('qf-doctor reports an unlisted exit code as error with stderr quoted', () =
 test('qf-doctor and qf-init explain qf login under QF_TOKEN', () => {
   for (const name of ['qf-doctor', 'qf-init']) assert.ok(skill(name).includes(QF_LOGIN_UNDER_QF_TOKEN), name);
 });
+
+// --- qf-run flow (AI-050, AI-051, AI-057) ---------------------------------
+
+/** qf-run's Step 3, up to Step 4. */
+function runStep3() {
+  const text = skill('qf-run');
+  return text.slice(text.indexOf('## Step 3'), text.indexOf('## Step 4'));
+}
+
+test('qf-run runs the preflight before Step 2', () => {
+  const text = skill('qf-run');
+  const preflight = text.indexOf('## Step 1b — Preflight');
+  assert.ok(preflight >= 0, 'qf-run has a Step 1b — Preflight heading');
+  assert.ok(text.indexOf('Preflight') < text.indexOf('## Step 2'), 'Preflight comes before Step 2');
+  const section = text.slice(preflight, text.indexOf('## Step 2'));
+  assert.ok(section.indexOf('qf version') >= 0 && section.indexOf('qf version') < section.indexOf('qf projects'), 'qf version, then qf projects');
+  assert.ok(section.includes('127'), 'exit 127 stops with the install message');
+});
+
+test('qf-run Step 3 no longer contains the auth pre-flight', () => {
+  const step3 = runStep3();
+  assert.ok(!/pre-?flight/i.test(step3), step3);
+  assert.ok(!step3.includes('qf projects'), 'Step 3 does not run qf projects');
+  assert.ok(!step3.includes('qf version'), 'Step 3 does not run qf version');
+});
+
+test('qf-run offers continue when an identifier is not saved', () => {
+  const text = skill('qf-run');
+  const section = text.slice(text.indexOf('## Step 1b'), text.indexOf('## Step 2'));
+  assert.ok(section.includes('qf login <identifier>'), 'tells the user to run qf login');
+  assert.ok(section.includes('in your own terminal') || section.includes('In your own terminal'), 'in their own terminal');
+  assert.ok(section.includes('Reply `continue` to run the tests anyway (uploads fail unless `QF_TOKEN` is set in the environment that started this session) or `stop`.'), section);
+  assert.ok(!section.includes('Stop here if any required identifier is missing'), 'a missing sign-in no longer hard-stops');
+});
+
+test('qf-run uses symbolic-ref and not rev-parse --abbrev-ref', () => {
+  const text = skill('qf-run');
+  assert.ok(text.includes('git symbolic-ref --short -q HEAD'));
+  assert.ok(!text.includes('rev-parse --abbrev-ref'));
+});
+
+test('qf-run pre-approves git symbolic-ref only after its body runs it', () => {
+  const text = skill('qf-run');
+  const tools = frontmatter(text)['allowed-tools'];
+  assert.ok(tools.includes('Bash(git symbolic-ref --short -q HEAD)'), tools);
+  assert.ok(!tools.includes('rev-parse --abbrev-ref'), tools);
+  const body = text.slice(text.indexOf('## Paths and arguments'));
+  assert.ok(body.includes('git symbolic-ref --short -q HEAD'), 'the body runs it');
+  assert.deepEqual(violations(checkSkillPermissions, ['permission-unused', 'permission-wildcard'], ['qf-run']), []);
+});
+
+test('qf-run omits --branch on a detached HEAD', () => {
+  const step3 = runStep3();
+  const at = step3.indexOf('git symbolic-ref --short -q HEAD');
+  assert.ok(at >= 0, 'Step 3 detects the branch with symbolic-ref');
+  assert.match(step3, /non-zero[^.\n]*detached HEAD[^.\n]*omit `--branch`/, step3);
+});
+
+test('qf-run cypress note rejects a comma in the project path', () => {
+  const text = skill('qf-run');
+  const note = text.slice(text.indexOf('**cypress note:**'), text.indexOf('**webdriverio note:**'));
+  assert.ok(note.includes('If `<project-root>` contains a comma, stop and tell the user that Cypress cannot write reports there (the reporter options are comma-separated).'), note);
+});

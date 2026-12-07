@@ -233,7 +233,7 @@ If `git symbolic-ref --short -q HEAD` exits non-zero (a detached HEAD, as in a C
 For each result path produced in Step 2 (or the report from report-upload mode), upload via `qf <identifier> collect` using the **upload slug** from the Step 2 table:
 
 ```bash
-qf <identifier> collect <result-path> \
+qf <identifier> collect "<result-path>" \
   --format <slug> \
   --branch "<branch>" \
   --commit "<commit>"

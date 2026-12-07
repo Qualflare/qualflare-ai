@@ -630,6 +630,21 @@ test('an unquoted <R> in a command is flagged and a quoted one passes', () => {
   }
 });
 
+test('an unquoted <result-path> in a command is flagged and a quoted one passes', () => {
+  for (const body of [
+    '```bash\nqf acme collect <result-path> \\\n  --format jest\n```',
+    '| x | `qf acme collect <result-path> --format x` |',
+  ]) {
+    assert.ok(hits(body, 'unquoted-result-path'), body);
+  }
+  for (const body of [
+    '```bash\nqf acme collect "<result-path>" \\\n  --format jest\n```',
+    '- `<result-path>` is the file for file results.',
+  ]) {
+    assert.ok(!hits(body, 'unquoted-result-path'), body);
+  }
+});
+
 test('PATHS_PREAMBLE names the directory that contains skills/', () => {
   const line = PATHS_PREAMBLE.split('\n').find((l) => l.startsWith('- `<qualflare-root>`'));
   assert.ok(line, 'the preamble has a <qualflare-root> line');

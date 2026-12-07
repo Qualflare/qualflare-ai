@@ -315,7 +315,11 @@ If `missing` is empty, print the line below (a saved identifier does not prove i
 
 **Never ask for, accept, or handle the token yourself.** A Qualflare token is a project write credential: anything typed into this chat is sent to the model and kept in the session transcript, and a token passed as a command-line argument is visible in the process list and shell history. The user signs in with `qf login <identifier>`, which opens their browser to approve the CLI for a project (no token to copy), or reads a token at a hidden terminal prompt on older CLIs. If the user pastes a token or a sign-in code into the chat anyway, do not use it or repeat it; tell them to revoke it in Qualflare (it is now in the transcript; browser sign-ins are listed under Project Settings > AI Harness & MCP > Connected Apps), and sign in again with `qf login` as below.
 
-Print, once, for all identifiers in `missing`:
+To see whether `QF_TOKEN` is set, run `[ -n "$QF_TOKEN" ] && echo set || echo unset`; never print its value (not with `echo`, `env` or `printenv`).
+
+When `QF_TOKEN` is set, `qf login` does nothing (the CLI says so on stderr) because every `qf` command already uses the token directly and saves nothing; skip the login instruction and run `/qf-doctor` to check the token works. Then proceed to Step 7.
+
+Otherwise print, once, for all identifiers in `missing`, one `qf login <identifier>` line per missing identifier:
 
 ```
 🔑 Authenticate these Qualflare projects from your own terminal — not in this chat:
@@ -331,9 +335,7 @@ Print, once, for all identifiers in `missing`:
    Reply `done` when finished, or `skip` to authenticate later.
 ```
 
-When `QF_TOKEN` is set, `qf login` does nothing (the CLI says so on stderr) because every `qf` command already uses the token directly and saves nothing; skip the login instruction and run `/qf-doctor` to check the token works.
-
-Otherwise emit one `qf login <identifier>` line per missing identifier. Then **stop and wait for the user's next message.** Do not run `qf login` yourself: it needs an interactive terminal and a browser, and the Bash tool provides neither.
+Then **stop and wait for the user's next message.** Do not run `qf login` yourself: it needs an interactive terminal and a browser, and the Bash tool provides neither.
 
 - If the user replies `skip` (case-insensitive): print `⏭  Skipped authentication — run \`qf login <identifier>\` in your terminal before running \`/qf-run\`.` and proceed to Step 7.
 - Otherwise re-run `qf projects` and rebuild `missing`. For each identifier that is now saved, print `✅  <identifier> saved locally.` For each identifier still missing, print `⚠️  Identifier \`<id>\` still not saved — run \`qf login <id>\` in your terminal before using \`/qf-run\`.` Then proceed to Step 7 (do not loop).

@@ -245,6 +245,33 @@ test('qf-doctor and qf-init explain qf login under QF_TOKEN', () => {
   for (const name of ['qf-doctor', 'qf-init']) assert.ok(skill(name).includes(QF_LOGIN_UNDER_QF_TOKEN), name);
 });
 
+// The obvious checks (`echo $QF_TOKEN`, `env | grep QF`) print a project write
+// credential into the transcript. Each skill that branches on it says how to test it.
+const QF_TOKEN_CHECK = 'To see whether `QF_TOKEN` is set, run `[ -n "$QF_TOKEN" ] && echo set || echo unset`; never print its value (not with `echo`, `env` or `printenv`).';
+
+test('qf-init, qf-doctor and qf-run check QF_TOKEN without printing it', () => {
+  for (const name of ['qf-init', 'qf-doctor', 'qf-run']) assert.ok(skill(name).includes(QF_TOKEN_CHECK), name);
+  assert.ok(skill('qf-doctor').includes('`[ -n "$QF_API_KEY" ] && echo set || echo unset`; never print its value'), 'qf-doctor checks QF_API_KEY the same way');
+  // No skill expands either variable anywhere but inside `[ -n "..." ]`.
+  for (const name of SKILLS) {
+    const text = skill(name);
+    for (const v of ['QF_TOKEN', 'QF_API_KEY']) {
+      const expansions = text.match(new RegExp(`\\$\\{?${v}\\b`, 'g'))?.length ?? 0;
+      assert.equal(expansions, text.split(`[ -n "$${v}" ]`).length - 1, `${name} expands $${v} outside [ -n "$${v}" ]`);
+    }
+  }
+});
+
+test('qf-init decides on QF_TOKEN before it prints the login block', () => {
+  const text = skill('qf-init');
+  const block = text.indexOf('🔑 Authenticate these Qualflare projects');
+  assert.ok(block >= 0, 'qf-init has the login block');
+  assert.ok(text.indexOf(QF_TOKEN_CHECK) >= 0 && text.indexOf(QF_TOKEN_CHECK) < block, 'the check comes first');
+  assert.ok(text.indexOf(QF_LOGIN_UNDER_QF_TOKEN) < block, 'the QF_TOKEN branch comes first');
+  assert.ok(text.includes(`${QF_LOGIN_UNDER_QF_TOKEN} Then proceed to Step 7.`), 'the QF_TOKEN branch says where to go');
+  assert.ok(text.includes('Otherwise print, once, for all identifiers in `missing`'), 'the login block is the other branch');
+});
+
 // --- qf-run flow (AI-050, AI-051, AI-057) ---------------------------------
 
 /** qf-run's Step 3, up to Step 4. */

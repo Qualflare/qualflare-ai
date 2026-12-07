@@ -98,13 +98,13 @@ Use this brief verbatim for each subagent — substitute `<PACKAGE_DIR>` and `<q
 >
 > **Framework slugs:** You MUST map every framework you detect to exactly one of the canonical slugs listed in the file at: `<qualflare-root>/skills/qf-init/references/framework-slugs.md`. Read that file first. Use ONLY slugs from that list. **Exception — Vitest:** report a Vitest package under `jest`, never `vitest` (the reference lists `vitest` only because the CLI accepts it; /qf-run, /qf-fix and /qf-doctor handle Vitest through the `jest` row).
 >
-> **Glob test files:** For each detected framework, use the `Glob` tool with the glob patterns from the reference file to estimate the test file count; for a slug whose glob cell is `*(skip counting)*`, do not Glob — report its count as `—`. Report: slug, estimated test count, top-level test directories (directories only, no globs; relative to `<project-root>`, not `<PACKAGE_DIR>`; `.` for `<project-root>` itself).
+> **Glob test files:** For each detected framework, use the `Glob` tool from `<PACKAGE_DIR>` with the glob patterns from the reference file to estimate the test file count; for a slug whose glob cell is `*(skip counting)*`, do not Glob — report its count as `—`. Report: slug, estimated test count, and the directory you ran the globs from (`<PACKAGE_DIR>` relative to `<project-root>`; `.` for `<project-root>` itself; no globs, and not the test directories inside it).
 >
 > **Suggestions:** If you see strong indicators for a framework the project doesn't currently use (e.g., React SPA with no E2E framework), note it as a suggestion.
 >
 > **Return a structured report with these sections:**
 > 1. Languages detected (list)
-> 2. Frameworks in use: table of slug | file count | top-level test directories (relative to project root, no globs)
+> 2. Frameworks in use: table of slug | file count | glob directory (`<PACKAGE_DIR>` relative to project root, `.` for the root)
 > 3. Frameworks suggested (not yet installed): list of slug + reason
 > 4. Naming conventions observed (e.g., `*.test.ts`, `*_test.go`)
 > 5. Coverage threshold (from `jest.config.*`, `pyproject.toml`, etc. — or 'none detected')"
@@ -163,7 +163,7 @@ Write (or overwrite) `<project-root>/.qualflare/test-state.md` using the templat
 - `<ISO 8601 timestamp>`: current date and time in ISO 8601 format (e.g., `2026-04-20T14:32:00Z`).
 - `<plugin-version>`: read the `version` field from `<qualflare-root>/.claude-plugin/plugin.json` (e.g., `0.16.0`).
 - `## Packages` table: one row per package with `Path` and a derived `Identifier` (see derivation rule below). For single-package: one row with path `(root)`.
-- `## Frameworks in use` table: one row per (package, framework) pair including the `Package` column. For single-package: use `(root)` in the Package column.
+- `## Frameworks in use` table: one row per (package, framework) pair including the `Package` column. For single-package: use `(root)` in the Package column. The `Top-level paths` cell is the row's package directory (see its definition below).
 - `<suggestions>`: bullet list of suggested frameworks with reasons, or `None` if empty.
 - `<naming-pattern>`: the observed naming convention (e.g., `*.test.ts`, `*_test.go`).
 - `<coverage-threshold>`: the detected coverage threshold, or `none detected`.
@@ -227,7 +227,7 @@ The identifier must match `^[a-z0-9][a-z0-9_-]{0,62}$`. Examples: a package call
 <user-notes>
 ```
 
-**`Top-level paths`** is a comma-separated list of the directories that hold the row's tests, as directories relative to `<project-root>` with no glob characters (for example `src`, `packages/web/src`; `.` for `<project-root>` itself). Commands that count test files join each directory `<dir>` with each of the slug's globs `<glob>` from `framework-slugs.md` as `<dir>/<glob>`.
+**`Top-level paths`** is the directory the slug's globs are matched from: the row's package directory relative to `<project-root>`, with no glob characters (`.` for `(root)`; `packages/web` for the `packages/web` package). Commands that count test files join it as `<dir>` with each of the slug's globs `<glob>` from `framework-slugs.md` as `<dir>/<glob>` (the glob alone for `.`). Many globs start with a directory (rspec `spec/**/*_spec.rb`, phpunit `tests/**/*Test.php`), so write the package directory, not the test directories inside it: a cell of `spec` would join as `spec/spec/**/*_spec.rb` and count nothing.
 
 **Single-package example:**
 ```markdown
@@ -239,7 +239,7 @@ The identifier must match `^[a-z0-9][a-z0-9_-]{0,62}$`. Examples: a package call
 ## Frameworks in use
 | Package | Slug | Language | File count | Top-level paths |
 |---------|------|----------|------------|-----------------|
-| (root) | jest | TypeScript | 42 | src |
+| (root) | jest | TypeScript | 42 | . |
 ```
 
 **Monorepo example:**
@@ -253,7 +253,7 @@ The identifier must match `^[a-z0-9][a-z0-9_-]{0,62}$`. Examples: a package call
 ## Frameworks in use
 | Package | Slug | Language | File count | Top-level paths |
 |---------|------|----------|------------|-----------------|
-| packages/web | jest | TypeScript | 42 | packages/web/src |
+| packages/web | jest | TypeScript | 42 | packages/web |
 | packages/api | golang | Go | 15 | packages/api |
 ```
 

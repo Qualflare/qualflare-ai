@@ -54,7 +54,7 @@ Stop here.
 
 Read the glob patterns from `<qualflare-root>/skills/qf-init/references/framework-slugs.md`. Locate the "Test-File Globs Per Slug" table and extract the patterns for each slug in the queue. Drop from the queue any slug whose cell is `*(skip counting)*` — it has no test-file glob, and its stored count is left as is.
 
-For each item in the queue, run Glob using each of that slug's patterns, scoped to the `Top-level paths` cell from the row: for each directory `<dir>` in the cell and each pattern `<glob>`, Glob `<dir>/<glob>` from `<project-root>` (for `.`, the glob alone). An entry that contains a glob character (for example `src/**/*.test.ts`, written by an older `/qf-init`) means the directory part before the first segment containing `*` (`src`; `.` when the first segment has one). Exclude results under `node_modules/`, `vendor/`, `dist/`, `build/`, `.next/`, `.git/`, `__pycache__/`.
+For each item in the queue, run Glob using each of that slug's patterns, scoped to the `Top-level paths` cell from the row: for each pattern `<glob>`, Glob `<dir>/<glob>` from `<project-root>` (for `.`, the glob alone), where `<dir>` is the cell: the package directory the slug's globs are matched from. If the cell is not the row's package directory (its `Package` path, `.` for `(root)`), an older `/qf-init` wrote test directories or globs there (for example `spec` or `src/**/*.test.ts`): use the row's package directory as `<dir>` instead. Exclude results under `node_modules/`, `vendor/`, `dist/`, `build/`, `.next/`, `.git/`, `__pycache__/`.
 
 Sum the unique matches across all patterns for the slug. This is `liveCount`.
 
@@ -73,11 +73,11 @@ For each item where `changed === true`, use the **Edit** tool to update its row 
 
 Example — if the row was:
 ```
-| packages/web | jest | TypeScript | 42 | packages/web/src/**/*.test.ts |
+| packages/web | jest | TypeScript | 42 | packages/web |
 ```
 and the live count is `47`, replace with:
 ```
-| packages/web | jest | TypeScript | 47 | packages/web/src/**/*.test.ts |
+| packages/web | jest | TypeScript | 47 | packages/web |
 ```
 
 Before making any edits, compute `newTimestamp` = current date and time in ISO 8601 format (e.g., `2026-04-21T10:30:00Z`). Use this single value for both the file edit and the Step 4 summary — do not recompute "now" a second time.

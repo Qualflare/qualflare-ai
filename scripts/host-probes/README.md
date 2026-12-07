@@ -1,6 +1,6 @@
 # Host probes (user-run)
 
-`docs/host-contracts.md` derives the Codex and OpenCode contracts from upstream source at the pinned tags; the user ran this kit against the real hosts on 2026-12-01/02 and the contracts record those live results. **You** run it in your own terminal again before a release (plan Task 9). Agents and CI never run it, and nothing here runs as part of `npm test`.
+`docs/host-contracts.md` derives the Codex and OpenCode contracts from upstream source at the pinned tags; the user ran this kit against the real hosts on 2026-12-01/02 and the contracts record those live results. **You** run it in your own terminal again before a release (plan Task 9). Agents and CI never run it against a host. `npm test` runs only this folder's `*.test.mjs`, which check `run.sh`'s syntax and its diff on temporary captures; no host is installed or started.
 
 ```bash
 bash scripts/host-probes/run.sh codex       # Codex CLI 0.172.0  (@openai/codex@0.172.0; the managed app-server may self-update, tested with 0.172.0–0.173.0)
@@ -16,7 +16,7 @@ bash scripts/host-probes/run.sh diff <codex|opencode> <profile-dir>   # re-diff 
    - **Codex:** a `qf-probe` skill symlinked into `<profile>/home/.agents/skills/` (its frontmatter has `allowed-tools` and `argument-hint`), plus `<profile>/codex-home/hooks.json` with `SessionStart`, `PostToolUse` (matcher `*`), `Stop` and `SessionEnd` groups running `probe/capture.mjs`. That script saves each stdin payload. `SessionStart` returns an `additionalContext` with a random probe word; `Stop` alternates between `{"systemMessage": …}` and `{}`.
    - **OpenCode:** the same skill, plus a plugin directory with `.`, `./tui` and `./rpc` exports, symlinked into `<profile>/xdg-config/opencode/plugins/qf-probe`. The server part records `execute.after` events, pushes a probe line through the `context` hook, records what `skill.transform` sees (at setup and after activation), registers a `qf-probe-plugin` skill and serves a `ping` RPC. The TUI part listens for `session.execution.succeeded`, calls the RPC with the session's Location (`event.location ?? context.data.session.get(sessionID)?.location`, recorded in `tui-location-*` with the source used; 2.4.3 events carry no `location`) and shows a toast.
 4. Writes `<profile>/enter.sh`, which starts the pinned host inside the profile (extra arguments go to the host; `QF_PROBE_CWD` chooses the start directory). Then it prints the numbered manual steps: log in, then the prompts to send.
-5. Waits for Enter, then diffs the key sets of the captured payloads against `tests/fixtures/hosts/<host>/*.json`. Each fixture reports `OK`, `DIFFERENT` (missing and extra keys) or `NO CAPTURE`.
+5. Waits for Enter, then diffs the captured payloads against `tests/fixtures/hosts/<host>/*.json` by key path and value type (`shape.mjs`). Each fixture reports `OK`, `DIFFERENT` (missing and extra key paths, and `changed type:` lines such as `durable.seq: number -> string`) or `NO CAPTURE`, and the diff exits 1 on any problem. A `null` on either side matches any type, so a field that is `null` in one run and a string in another is not reported. Array elements are compared by their shared shape (`content[]`). Each fixture's provenance is in `tests/fixtures/hosts/README.md`.
 
 Codex hooks are installed untrusted on purpose. The kit never passes `--dangerously-bypass-hook-trust`: you review and trust them in Codex, which is itself one of the checks (C7).
 
@@ -35,7 +35,7 @@ Probe IDs match the "Live probe" column of `docs/host-contracts.md`.
 | CX5 | C5: `additionalContext` for `startup`, `resume`, `compact`; duplication on resume | Codex steps 4, 9, 11; diff of `session-start.json` |
 | CX6 | C6: `$<name> <args>` invocation | Codex step 5 (`ARGS:`) |
 | CX7 | C7: untrusted hooks skipped; `/hooks` review; changed hooks re-reviewed | Codex steps 2, 3, 12 |
-| — | `stop.json`, `session-end.json` key sets | Codex steps 8, 10; diff |
+| — | `stop.json`, `session-end.json` key paths and value types | Codex steps 8, 10; diff |
 | OC1 | O1: symlinked plugin directory; `.`, `./tui`, `./rpc` load | OpenCode step 2 (`server-setup`, `tui-setup`) |
 | OC2 | O2: `@opencode/plugin/*` resolve with no `node_modules` | OpenCode step 2 (`server-imports`, no `ERROR:`) |
 | OC3 | O3: one `setup` per Location; session directory; RPC routed by Location | OpenCode steps 5 and 8 (`session-get`, second `server-setup`, toast text) |

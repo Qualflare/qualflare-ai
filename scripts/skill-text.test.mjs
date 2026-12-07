@@ -415,6 +415,22 @@ test('qf-cover says Conditions 1-4 everywhere', () => {
   }
 });
 
+test('qf-cover cold-start and allMode globs list the same extensions as Condition 1', () => {
+  const text = skill('qf-cover');
+  /** The sorted extensions inside the first `**\/*.{...}` glob of the paragraph that starts `start`. */
+  const globExts = (start) => {
+    const para = section(text, start, '\n');
+    const m = para.match(/`\*\*\/\*\.\{([^}]+)\}`/);
+    assert.ok(m, `a **/*.{...} glob in "${start}"`);
+    return m[1].split(',').map((e) => e.trim()).sort();
+  };
+  const cond1 = section(text, '**Condition 1', '**Condition 2');
+  const condExts = [...cond1.matchAll(/`\.([a-z]+)`/g)].map((m) => m[1]).sort();
+  assert.ok(condExts.length > 0, 'Condition 1 lists extensions');
+  assert.deepEqual(globExts('1. **Scan for source files.**'), condExts, 'cold-start scan glob');
+  assert.deepEqual(globExts('**`allMode` source collection:**'), condExts, 'allMode glob');
+});
+
 test('qf-cover Condition 2 lists every test-file family hooks/classify.mjs knows', () => {
   const cond = section(skill('qf-cover'), '**Condition 2', '**Condition 3');
   for (const s of ['`Test.java`', '`Tests.java`', '`Test.kt`', '`Tests.kt`', '`src/test/`']) assert.ok(cond.includes(s), s);

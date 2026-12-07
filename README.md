@@ -147,6 +147,7 @@ omp plugin install qualflare@qualflare
 **Good to know**
 
 - A small omp extension (`omp/qualflare.mjs`) tells the skills where the project and plugin live, and shows the coverage reminder when a turn ends.
+- The reminder counts edits made through `write`, `edit` (every edit mode) and `ast_edit`. Edits a `task` subagent makes are not counted, because omp does not report them to the extension. If the extension cannot tell which files an edit changed, it says once per session that the reminder may be missing.
 - To give omp the Qualflare MCP tools as well, add the server with `/mcp add` (URL `https://api.qualflare.com/mcp`, type `http`), then sign in with `/mcp reauth <name>`.
 
 ## Skills

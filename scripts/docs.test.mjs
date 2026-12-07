@@ -197,3 +197,82 @@ test('README MCP bullets equal the pinned host setup', () => {
 test('README never says Allow writes', () => {
   assert.doesNotMatch(read('README.md'), /Allow writes/i);
 });
+
+// CI workflow (AI-060). The workflow itself only runs on the owner's push; these pin its shape.
+const CI = '.github/workflows/ci.yml';
+/** The workflow's steps, each as the text of its `      - ` block. */
+const ciSteps = () => read(CI).split(/\n(?=      - )/).slice(1);
+const ciStep = (needle) => {
+  const found = ciSteps().filter((s) => s.includes(needle));
+  assert.equal(found.length, 1, `expected one ci.yml step with ${needle}, found ${found.length}`);
+  return found[0];
+};
+
+test('ci.yml sets read-only permissions and a timeout', () => {
+  const yml = read(CI);
+  assert.match(yml, /^permissions:\n {2}contents: read\n(?! )/m);
+  assert.doesNotMatch(yml, /:\s*write\b/);
+  assert.match(yml, /^ {4}timeout-minutes: 20$/m);
+});
+
+test('ci.yml tests Node 20, 22 and 24', () => {
+  const yml = read(CI);
+  assert.match(yml, /^ {8}node: \[20, 22, 24\]$/m);
+  assert.match(ciStep('actions/setup-node@'), /node-version: \$\{\{ matrix\.node \}\}/);
+});
+
+test('ci.yml tests the newest qualflare-cli tag and main, main blocking only the weekly run', () => {
+  const yml = read(CI);
+  assert.match(yml, /^ {8}qf-ref: \[latest-release, main\]$/m);
+  assert.match(yml, /^ {4}continue-on-error: \$\{\{ matrix\.qf-ref == 'main' && github\.event_name != 'schedule' \}\}$/m);
+  // The drift reason for the weekly run stays documented.
+  assert.match(yml, /Run weekly against\n\s+# qualflare-cli main/);
+  assert.match(ciStep('repository: qualflare/qualflare-cli'), /fetch-depth: 0/);
+  const tag = ciStep('git describe --tags --abbrev=0');
+  assert.match(tag, /if: matrix\.qf-ref == 'latest-release'/);
+  assert.match(tag, /git checkout "\$\(git describe --tags --abbrev=0\)"/);
+});
+
+test('ci.yml does not run the skill checks twice', () => {
+  const yml = read(CI);
+  // npm test already runs check-skills.test.mjs.
+  assert.ok(read('package.json').includes('"test": "node scripts/run-tests.mjs"'));
+  assert.doesNotMatch(yml, /check-skills\.test\.mjs/);
+  assert.equal(yml.split('node scripts/check-skills.mjs').length - 1, 1);
+});
+
+test('ci.yml runs the qf command check, bash -n and shellcheck', () => {
+  const steps = ciSteps();
+  const build = steps.findIndex((s) => s.includes('go build -o /usr/local/bin/qf ./cmd/main.go'));
+  // Run from the workspace root, so --cli-dir names the sibling checkout.
+  const check = ciStep('node qualflare-ai/scripts/check-qf-commands.mjs --bin /usr/local/bin/qf --cli-dir qualflare-cli');
+  assert.doesNotMatch(check, /working-directory:/);
+  assert.ok(build !== -1 && build < steps.indexOf(check), 'check-qf-commands runs before the CLI is built');
+  for (const cmd of ['bash -n scripts/host-probes/run.sh', 'shellcheck -S warning scripts/*.sh scripts/host-probes/run.sh']) {
+    assert.match(ciStep(cmd), /working-directory: qualflare-ai/, cmd);
+  }
+});
+
+test('ci.yml runs check-qf-commands only when the checked-out CLI has --allow-empty', () => {
+  const steps = ciSteps();
+  const flag = ciStep('id: cliflag');
+  assert.ok(flag.includes(`if git -C qualflare-cli grep -q allow-empty -- cmd; then echo has=true >> "$GITHUB_OUTPUT"; fi`));
+  assert.doesNotMatch(flag, /working-directory:/);
+  const check = ciStep('scripts/check-qf-commands.mjs');
+  assert.match(check, /if: steps\.cliflag\.outputs\.has == 'true'/);
+  assert.ok(steps.indexOf(flag) < steps.indexOf(check), 'cliflag runs after the checker');
+  // The tag checkout happens before the flag is looked for.
+  assert.ok(steps.indexOf(ciStep('git describe --tags --abbrev=0')) < steps.indexOf(flag));
+});
+
+test('dependabot.yml updates github-actions', () => {
+  const yml = read('.github/dependabot.yml');
+  assert.match(yml, /^version: 2$/m);
+  assert.match(yml, /- package-ecosystem: "github-actions"\n {4}directory: "\/"\n {4}schedule:\n {6}interval: "weekly"/);
+});
+
+test('ci.yml pins every action to a commit SHA', () => {
+  const uses = [...read(CI).matchAll(/uses: (\S+)/g)].map(([, u]) => u);
+  assert.ok(uses.length > 0);
+  for (const u of uses) assert.match(u, /@[0-9a-f]{40}$/, u);
+});

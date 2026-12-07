@@ -313,7 +313,7 @@ If `missing` is empty, print the line below (a saved identifier does not prove i
 
 > ✅  All project identifiers are saved on this machine; run `/qf-doctor` to check the sign-ins work.
 
-**Never ask for, accept, or handle the token yourself.** A Qualflare token is a project write credential: anything typed into this chat is sent to the model and kept in the session transcript, and a token passed as a command-line argument is visible in the process list and shell history. The user signs in with `qf login <identifier>`, which opens their browser to approve the CLI for a project (no token to copy), or reads a token at a hidden terminal prompt on older CLIs. If the user pastes a token or a sign-in code into the chat anyway, do not use it or repeat it; tell them to revoke it in Qualflare (it is now in the transcript; browser sign-ins are listed under Project Settings › Access Tokens › Connected apps), and sign in again with `qf login` as below.
+**Never ask for, accept, or handle the token yourself.** A Qualflare token is a project write credential: anything typed into this chat is sent to the model and kept in the session transcript, and a token passed as a command-line argument is visible in the process list and shell history. The user signs in with `qf login <identifier>`, which opens their browser to approve the CLI for a project (no token to copy), or reads a token at a hidden terminal prompt on older CLIs. If the user pastes a token or a sign-in code into the chat anyway, do not use it or repeat it; tell them to revoke it in Qualflare (it is now in the transcript; browser sign-ins are listed under Project Settings > AI Harness & MCP > Connected Apps), and sign in again with `qf login` as below.
 
 Print, once, for all identifiers in `missing`:
 

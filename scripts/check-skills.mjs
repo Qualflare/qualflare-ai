@@ -646,6 +646,23 @@ export function checkFrameworkBullets({ root, files }) {
 // a permission pattern cannot check that the path stays under .qualflare/.
 export const FORBIDDEN_WILDCARD = ['node', 'python', 'python3', 'php', 'go', 'git', 'npm', 'npx', 'pnpm', 'yarn', 'bash', 'sh', 'rm', 'mvn', 'gradle', 'bundle', 'cd', 'cp', 'find'];
 
+// Claude Code matches only the words before the first `*` as written, and a `*`
+// matches any text, spaces included (code.claude.com/docs/en/permissions, "Wildcard
+// patterns"). So a wildcard pattern must name the command before its one trailing
+// `*`. A prefix of one program (trailing options aside) passes only for these: the
+// qf CLI, two test runners and `mkdir` (it only creates directories). `Bash(make:*)`
+// or `Bash(node -e *)` would run anything that program can.
+export const SINGLE_WORD_PREFIXES = ['qf', 'pytest', './vendor/bin/phpunit', 'mkdir'];
+
+// Words that run the command after them, so a prefix that ends in one names no
+// program (the permissions docs: "Development environment runners such as `direnv
+// exec`, `devbox run`, `mise exec`, `npx`, and `docker exec` ... execute their
+// arguments as a command"). `exec` also covers `bundle exec`, `npm exec`, `docker
+// compose exec`; a two-word entry matches only as a whole.
+export const ENV_RUNNERS = ['npx', 'bunx', 'pnpx', 'uvx', 'exec', 'dlx', 'env', 'xargs', 'sudo', 'doas', 'nohup', 'nice', 'time', 'timeout', 'watch', 'eval', 'command', 'builtin', 'bun x', 'uv run', 'go run', 'poetry run', 'pipenv run', 'pipx run', 'hatch run', 'devbox run', 'docker run'];
+
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---\r?\n/;
 
 /** The offset where a markdown file's body starts (0 without frontmatter). */
@@ -707,6 +724,8 @@ function allowedTools(text) {
  * Every `Bash(...)` pattern in an `allowed-tools` value (a string, or the entries of a YAML list).
  * `prefix`: the text before `:*` or ` *` (or a trailing `*`), the command a wildcard extends.
  * `literal`: the text before the first `*`, which the skill body must contain.
+ * `wildcard`: the pattern has a `*`. `misplaced`: a `*` other than one trailing ` *` or `:*`
+ * (`Bash(* --version)`, `Bash(FOO=* node *)`, `Bash(ls*)`), which can stand for any program.
  * A bare `Bash` (no parentheses) is returned with an empty prefix: it allows every command.
  * A `Bash` entry that does not parse (an unclosed `Bash(`) is returned with `malformed: true`.
  */
@@ -717,18 +736,55 @@ export function bashPatterns(allowedTools) {
     if (!/^Bash(?![\w-])/.test(tool)) continue;
     const m = /^Bash(?:\((.*)\))?$/s.exec(tool);
     if (!m) {
-      out.push({ tool, prefix: '', literal: '', malformed: true });
+      out.push({ tool, prefix: '', literal: '', wildcard: false, misplaced: false, malformed: true });
       continue;
     }
     const pattern = m[1] ?? '';
     const cut = pattern.search(/:\*| \*|\*$/);
+    const trailing = /(?: |:)\*$/.exec(pattern);
     out.push({
       tool,
       prefix: (cut < 0 ? pattern : pattern.slice(0, cut)).trim(),
       literal: pattern.split('*')[0].trim().replace(/:$/, ''),
+      wildcard: pattern.includes('*'),
+      misplaced: (trailing ? pattern.slice(0, trailing.index) : pattern).includes('*'),
     });
   }
   return out;
+}
+
+/** Whether `words` ends with the words of `runner` (`['bundle', 'exec']` ends with `exec`). */
+function endsWith(words, runner) {
+  const r = runner.split(' ');
+  return r.length <= words.length && r.every((w, i) => words[words.length - r.length + i] === w);
+}
+
+/**
+ * Why a parsed `Bash(...)` pattern pre-approves more than the exact command shape the skill runs,
+ * or `null`. The message completes "`Bash(...)` ...".
+ */
+export function permissionProblem(p) {
+  const exact = 'pre-approve only the exact command the body runs (no interpreter, git, package-manager or rm wildcard)';
+  if (p.malformed) return 'does not close; write `Bash(<exact command>)`';
+  if (p.prefix === '') return `pre-approves every command; ${exact}`;
+  if (p.prefix.startsWith('rm')) return `pre-approves a delete; ${exact}`;
+  if (p.misplaced) {
+    return 'has a `*` that is not one trailing ` *` or `:*`. Claude Code limits a rule only by the words before its first `*`, and a `*` matches any text, so it can stand for another program or option (`Bash(* --version)` runs any program, `Bash(ls*)` also `lsof`); write the exact command, then at most one trailing ` *`';
+  }
+  if (ASSIGNMENT.test(p.prefix)) {
+    return 'starts with a variable assignment; start the pattern with the program and let a command that needs `NAME=value` in front prompt (in `NAME=* cmd *` the first `*` stands for any program)';
+  }
+  if (FORBIDDEN_WILDCARD.includes(p.prefix)) return `pre-approves every \`${p.prefix}\` command; ${exact}`;
+  if (!p.wildcard) return null;
+  // Trailing options do not narrow a program: `node -e` runs any script, `npx --no-install` any tool.
+  const words = p.prefix.split(/\s+/);
+  while (words.length > 1 && words.at(-1).startsWith('-')) words.pop();
+  if (words.length === 1 && !SINGLE_WORD_PREFIXES.includes(words[0])) {
+    return `pre-approves every \`${words[0]}\` command; ${exact}. A one-word prefix passes only for ${SINGLE_WORD_PREFIXES.map((w) => `\`${w}\``).join(', ')}`;
+  }
+  const runner = ENV_RUNNERS.find((r) => endsWith(words, r)) ?? (FORBIDDEN_WILDCARD.includes(words.at(-1)) ? words.at(-1) : null);
+  if (runner) return `ends at \`${runner}\`, which runs whatever follows it; name the program after it (\`Bash(npx --no-install jest *)\`, not \`Bash(npx --no-install *)\`)`;
+  return null;
 }
 
 /** Whether `literal` stands in `body` as a command word (`qf` is not in `qf-run`). */
@@ -757,20 +813,9 @@ export function checkSkillPermissions({ files }) {
         });
       }
       for (const p of bashPatterns(tools)) {
-        if (p.malformed) {
-          out.push({
-            check: 'permission-wildcard',
-            file: f.rel,
-            line,
-            message: `${p.tool}: the pattern does not close; write \`Bash(<exact command>)\``,
-          });
-        } else if (p.prefix === '' || FORBIDDEN_WILDCARD.includes(p.prefix) || p.prefix.startsWith('rm')) {
-          out.push({
-            check: 'permission-wildcard',
-            file: f.rel,
-            line,
-            message: `${p.tool} pre-approves ${p.prefix.startsWith('rm') ? 'a delete' : `every \`${p.prefix || '*'}\` command`}; pre-approve only the exact command the body runs (no interpreter, git, package-manager or rm wildcard)`,
-          });
+        const problem = permissionProblem(p);
+        if (problem) {
+          out.push({ check: 'permission-wildcard', file: f.rel, line, message: `${p.tool} ${problem}` });
         } else if (!mentions(body, p.literal)) {
           out.push({
             check: 'permission-unused',

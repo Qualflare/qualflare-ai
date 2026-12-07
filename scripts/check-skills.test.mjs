@@ -439,11 +439,71 @@ test('Bash(git:*) and Bash(rm -rf:*) are flagged', () => {
 });
 
 test('Bash(go test *) and Bash(qf:*) pass', () => {
-  const tools = 'Read Glob Bash(go test *) Bash(qf:*) Bash(git rev-parse --short HEAD) Bash(python -m pytest --version) Bash(PLAYWRIGHT_JSON_OUTPUT_FILE=* npx --no-install playwright test *)';
-  const body = '```bash\ngo test ./... -json\nqf version\ngit rev-parse --short HEAD\npython -m pytest --version\nPLAYWRIGHT_JSON_OUTPUT_FILE="x" npx --no-install playwright test --reporter=json\n```';
+  const tools = 'Read Glob Bash(go test *) Bash(qf:*) Bash(git rev-parse --short HEAD) Bash(python -m pytest --version)';
+  const body = '```bash\ngo test ./... -json\nqf version\ngit rev-parse --short HEAD\npython -m pytest --version\n```';
   const hit = permHits(tools, body);
   assert.ok(!hit.includes('permission-wildcard'), hit.join());
   assert.ok(!hit.includes('permission-unused'), hit.join());
+});
+
+// Claude Code matches only the words before the first `*` as written, and a `*`
+// matches any text, spaces included (code.claude.com/docs/en/permissions,
+// "Wildcard patterns"). So `Bash(* --version)` approves every program.
+const RUNS = 'Run `npx --no-install jest --version`, `git log main`, `ls -la`, `node x`, `FOO=1 npm test`, `PLAYWRIGHT_JSON_OUTPUT_FILE="x" npx --no-install playwright test --reporter=json` and `QUALFLARE_RESULTS_DIR="x" npx --no-install wdio run c`.';
+
+test('a * anywhere but one trailing " *" or ":*" is flagged', () => {
+  for (const tools of [
+    'Bash(* *)',
+    'Bash(* jest)',
+    'Bash(FOO=* node *)',
+    'Bash(npx --no-install * --version)',
+    'Bash(git * main)',
+    'Bash(ls*)',
+    // The two qf-run patterns: `PLAYWRIGHT_JSON_OUTPUT_FILE=x node -e '...' npx --no-install playwright test y` matched.
+    'Bash(PLAYWRIGHT_JSON_OUTPUT_FILE=* npx --no-install playwright test *)',
+    'Bash(QUALFLARE_RESULTS_DIR=* npx --no-install wdio run *)',
+  ]) assert.ok(permHits(`Read ${tools}`, RUNS).includes('permission-wildcard'), tools);
+});
+
+test('a Bash pattern that starts with a variable assignment is flagged', () => {
+  for (const tools of ['Bash(FOO=1 npm test)', 'Bash(NODE_ENV=test npx --no-install jest *)', 'Bash(A=1 B=2 qf:*)']) {
+    assert.ok(permHits(`Read ${tools}`, `${RUNS} Also \`NODE_ENV=test npx --no-install jest\` and \`A=1 B=2 qf version\`.`).includes('permission-wildcard'), tools);
+  }
+});
+
+test('a prefix that ends at an environment runner or a forbidden program is flagged', () => {
+  const body = 'Run `npx --no-install jest`, `npx --no-install node x`, `bundle exec rspec`, `npm exec x`, `uv run x`, `docker compose exec x`, `sudo npx --no-install x`, `npx --no-install vitest run`, `npx --no-install cypress run`.';
+  for (const tools of [
+    'Bash(npx --no-install *)',
+    'Bash(npx --no-install:*)',
+    'Bash(bundle exec *)',
+    'Bash(bundle exec:*)',
+    'Bash(npm exec *)',
+    'Bash(uv run *)',
+    'Bash(docker compose exec *)',
+    'Bash(sudo npx --no-install *)',
+    'Bash(npx --no-install node *)',
+  ]) assert.ok(permHits(`Read ${tools}`, body).includes('permission-wildcard'), tools);
+  // Naming the program after the runner fixes what runs.
+  for (const tools of ['Bash(npx --no-install jest *)', 'Bash(bundle exec rspec *)', 'Bash(npx --no-install vitest run *)', 'Bash(npx --no-install cypress run *)']) {
+    const hit = permHits(`Read ${tools}`, body);
+    assert.ok(!hit.includes('permission-wildcard') && !hit.includes('permission-unused'), `${tools}: ${hit.join()}`);
+  }
+});
+
+test('a one-word prefix passes only for the programs in SINGLE_WORD_PREFIXES', () => {
+  const body = 'Run `ruby x`, `make test`, `node -e 1`, `python -c 1`, `git -C . status`, `qf version`, `pytest -q`, `./vendor/bin/phpunit`, `mkdir -p "<R>"`.';
+  // Trailing options do not narrow a program: `Bash(node -e *)` runs any script.
+  for (const tools of ['Bash(ruby:*)', 'Bash(make:*)', 'Bash(make *)', 'Bash(node -e *)', 'Bash(python -c *)', 'Bash(git -C *)']) {
+    assert.ok(permHits(`Read ${tools}`, body).includes('permission-wildcard'), tools);
+  }
+  for (const tools of ['Bash(qf:*)', 'Bash(pytest *)', 'Bash(./vendor/bin/phpunit *)', 'Bash(mkdir -p *)']) {
+    const hit = permHits(`Read ${tools}`, body);
+    assert.ok(!hit.includes('permission-wildcard') && !hit.includes('permission-unused'), `${tools}: ${hit.join()}`);
+  }
+  // An exact command is not a prefix: `Bash(mvn --version)` approves that one command.
+  const exact = permHits('Read Bash(mvn --version) Bash(go version)', 'Run `mvn --version` and `go version`.');
+  assert.ok(!exact.includes('permission-wildcard'), exact.join());
 });
 
 test('bashPatterns reads comma-separated, space-separated and list allowed-tools', () => {
@@ -472,7 +532,7 @@ test('comma-separated and YAML-list allowed-tools are linted like space-separate
   assert.ok(listed(['Read', 'Bash(node:*)']).includes('permission-wildcard'));
   assert.ok(listed(['Read', '"Bash(rm -rf:*)"', 'Glob']).includes('permission-wildcard'));
   assert.ok(listed(['Read', 'Bash(rm -rf:*)'], '').includes('permission-wildcard'));
-  assert.ok(listed(['Read', 'Bash(grep:*)']).includes('permission-unused'));
+  assert.ok(listed(['Read', 'Bash(git log:*)']).includes('permission-unused'));
   const clean = listed(['Read', 'Bash(qf:*)']);
   assert.ok(!clean.includes('permission-wildcard') && !clean.includes('permission-unused'), clean.join());
   // An unclosed pattern is not skipped.
@@ -490,8 +550,9 @@ test('an allowed-tools key the lint reads no entries from is flagged', () => {
 });
 
 test('a Bash pattern whose command the body never runs is flagged', () => {
-  // The frontmatter line itself names grep; only the body counts.
-  assert.ok(permHits('Read Bash(qf:*) Bash(grep:*)', 'Run `qf version`.').includes('permission-unused'));
+  // The frontmatter line itself names git log; only the body counts. (A one-word
+  // `Bash(grep:*)` is a permission-wildcard before it is ever unused.)
+  assert.ok(permHits('Read Bash(qf:*) Bash(git log:*)', 'Run `qf version`.').includes('permission-unused'));
   assert.ok(permHits('Read Bash(go version)', 'Run `go test ./...`.').includes('permission-unused'));
   // A literal must stand as its own command word: `qf-run` is not `qf`.
   assert.ok(permHits('Read Bash(qf:*)', 'Then run /qf-run.').includes('permission-unused'));

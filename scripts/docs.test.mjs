@@ -85,3 +85,7 @@ test('README has a Platforms section that names Windows', () => {
   // Platform support is stated once, in ## Platforms.
   assert.doesNotMatch(section(readme, '\n## Tested hosts\n'), /Windows/);
 });
+
+test('.gitattributes forces LF', () => {
+  assert.ok(read('.gitattributes').split('\n').includes('* text=auto eol=lf'));
+});

@@ -82,6 +82,18 @@ test('no skill pre-approves a Bash pattern its body does not run', () => {
   assert.deepEqual(violations(checkSkillPermissions, ['permission-unused'], SKILLS), []);
 });
 
+// `Bash(PLAYWRIGHT_JSON_OUTPUT_FILE=* npx --no-install playwright test *)` matched
+// `PLAYWRIGHT_JSON_OUTPUT_FILE=x node -e '...' npx --no-install playwright test y`:
+// only the words before the first `*` limit a rule.
+test('no skill pre-approves a command behind a variable assignment', () => {
+  for (const name of SKILLS) {
+    const fm = /^---\r?\n[\s\S]*?\r?\n---/.exec(skill(name))[0];
+    assert.ok(!fm.includes('=*'), `${name}: an allowed-tools pattern has a wildcard in a variable assignment`);
+    assert.doesNotMatch(fm, /Bash\(\s*[A-Za-z_][A-Za-z0-9_]*=/, `${name}: an allowed-tools pattern starts with a variable assignment`);
+  }
+  assert.deepEqual(violations(checkSkillPermissions, ['permission-wildcard'], SKILLS), []);
+});
+
 test('qf-cover, qf-state and qf-update pass the permission lints', () => {
   const ids = ['permission-wildcard', 'permission-unused', 'npx-install'];
   assert.deepEqual(violations(checkSkillPermissions, ids, ['qf-cover', 'qf-state', 'qf-update']), []);

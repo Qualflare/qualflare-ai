@@ -6,7 +6,7 @@ description: >
   and upload", or explicitly invokes this skill after writing tests. Also
   uploads an existing report file: /qf-run <report-path> [slug].
 argument-hint: "[framework-slug | package/path | report-path [slug]]"
-allowed-tools: Read Glob Bash(qf:*) Bash(mkdir -p *) Bash(git rev-parse --short HEAD) Bash(git symbolic-ref --short -q HEAD) Bash(npx --no-install jest *) Bash(npx --no-install vitest run *) Bash(npx --no-install mocha *) Bash(pytest *) Bash(go test *) Bash(PLAYWRIGHT_JSON_OUTPUT_FILE=* npx --no-install playwright test *) Bash(npx --no-install cypress run *) Bash(bundle exec rspec *) Bash(./vendor/bin/phpunit *) Bash(npx --no-install cucumber-js *) Bash(bundle exec cucumber *) Bash(QUALFLARE_RESULTS_DIR=* npx --no-install wdio run *)
+allowed-tools: Read Glob Bash(qf:*) Bash(mkdir -p *) Bash(git rev-parse --short HEAD) Bash(git symbolic-ref --short -q HEAD) Bash(npx --no-install jest *) Bash(npx --no-install vitest run *) Bash(npx --no-install mocha *) Bash(pytest *) Bash(go test *) Bash(npx --no-install cypress run *) Bash(bundle exec rspec *) Bash(./vendor/bin/phpunit *) Bash(npx --no-install cucumber-js *) Bash(bundle exec cucumber *)
 ---
 
 ## Paths and arguments

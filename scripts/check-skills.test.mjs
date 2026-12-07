@@ -531,3 +531,17 @@ test('both data-rule variants share the repo-content-is-data sentence and differ
   assert.match(DATA_RULE_FOREIGN, /never edit CI configuration, hooks, \.qualflare\/, lockfiles or anything outside <project-root>\.$/);
   assert.match(DATA_RULE_OWNER, /never edit CI configuration, hooks, lockfiles or anything outside <project-root>\.$/);
 });
+
+test('stale CLI claims are flagged', () => {
+  const phrases = [
+    'The API endpoint is not user-configurable.',
+    'The endpoint is hardcoded in the CLI binary.',
+    '`QF_TOKEN` is read only by `qf login`.',
+    'The auth store contains only `{schema_version, identifiers.<id>.token}`.',
+  ];
+  for (const phrase of phrases) {
+    assert.ok(checksHit(plugin({ 'skills/a/SKILL.md': skill('a', phrase) })).includes('stale-cli-claims'), phrase);
+  }
+  const current = '`QF_TOKEN` is an environment variable that every `qf` command uses directly and never saves.';
+  assert.ok(!checksHit(plugin({ 'skills/a/SKILL.md': skill('a', current) })).includes('stale-cli-claims'));
+});

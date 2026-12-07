@@ -100,7 +100,7 @@ Conventions:
 
 Stop hook: ✅ enabled  (or ❌ disabled)
 
-Qualflare backend: 1 of 3 identifiers not configured ⚠️
+Qualflare backend: 1 of 3 identifiers not saved locally ⚠️
   qf login acme-api   (run in your terminal)
 ```
 
@@ -122,19 +122,20 @@ Run `qf version` to verify the CLI is installed:
 - **Exit 0:** CLI is available. Note the version string.
 - **Exit 127 or not found:** add: "qf CLI not found. Install it from https://qualflare.com/docs/cli". Skip the identifier check.
 
-If CLI is available, run `qf projects` to list locally configured identifiers. Two output shapes to handle:
+If CLI is available, run `qf projects` to list the identifiers saved locally. Two output shapes to handle:
 - The CLI's hint `No projects configured. Run 'qf login <identifier>' to sign in.` (older CLIs word the rest of the line differently, so match the prefix `No projects configured`, not the whole line) → treat as zero configured.
 - One identifier per line → parse into a set.
 
-Cross-reference each `Identifier` from the `## Packages` table against this set:
+Cross-reference each `Identifier` from the `## Packages` table against this set. A saved identifier only shows a sign-in is stored on this machine, not that it still works:
 
-- **All identifiers configured:**
-  - Single-package: `Qualflare backend: identifier `<id>` configured ✅`
-  - Multi-package: `Qualflare backend: <N> of <N> identifiers configured ✅`
-  - Multi-package per-row: append `[auth: ✅ configured]` after the `path → identifier` line.
-- **Some/none configured:**
-  - Single-package: `Qualflare backend: identifier `<id>` not configured ⚠️`
-  - Multi-package: `Qualflare backend: <missing-count> of <total> identifiers not configured ⚠️` and append `[auth: ⚠️ not configured]` after each affected `path → identifier` line.
+- **All identifiers saved locally:**
+  - Single-package: `Qualflare backend: identifier `<id>` saved locally ✅`
+  - Multi-package: `Qualflare backend: <N> of <N> identifiers saved locally ✅`
+  - Multi-package per-row: append `[auth: ✅ saved locally]` after the `path → identifier` line.
+  - In both shapes, add the line: `  run /qf-doctor to check the sign-ins work`
+- **Some/none saved locally:**
+  - Single-package: `Qualflare backend: identifier `<id>` not saved locally ⚠️`
+  - Multi-package: `Qualflare backend: <missing-count> of <total> identifiers not saved locally ⚠️` and append `[auth: ⚠️ not saved locally]` after each affected `path → identifier` line.
 
   In both shapes, append a remediation block listing each missing identifier:
   ```
@@ -142,7 +143,7 @@ Cross-reference each `Identifier` from the `## Packages` table against this set:
     qf login <missing-identifier-2>
   ```
 
-Run each `qf login` in your own terminal — it opens the browser to sign in and approve (add `--no-browser` on an SSH or remote machine); never run it from the skill and never paste a token or code into the chat. Tokens are only for CI (`QF_TOKEN`, created under Project Settings › Access Tokens in the app). The CLI stores sign-ins locally in `~/.config/qualflare/config.toml` (or platform equivalent).
+Run each `qf login` in your own terminal — it opens the browser to sign in and approve (add `--no-browser` on an SSH or remote machine); never run it from the skill and never paste a token or code into the chat. Tokens are only for CI (`QF_TOKEN`, created under Project Settings › Access Tokens in the app). The CLI stores sign-ins locally in `~/.config/qualflare/config.toml` (or platform equivalent); run `/qf-doctor` to check the sign-in works for each identifier.
 
 ---
 

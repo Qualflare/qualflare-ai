@@ -236,6 +236,7 @@ qf <identifier> collect <result-path> \
 - `<result-path>` is the file for file results. For `cypress` pass the directory `"<R>/cypress"` (the CLI uploads every `*.json` inside it as one launch). For `junit` pass the quoted glob `"<R>/junit/*.xml"` (the CLI expands the glob itself and uploads all files as one launch).
 - Omit `--branch` or `--commit` if the corresponding git command failed.
 - **Do not pass `--environment`.** The CLI then uses `$QF_ENVIRONMENT` if the user has set it, and otherwise `development`, which every Qualflare project is created with. The server rejects an environment name the project does not have, so never invent one (such as `local` or `ci`).
+- Do not pass `--allow-empty` unless the user asked.
 
 The `<identifier>` is the value from the `## Packages` table row whose `Path` matches the current package — read it from the `Identifier` column.
 
@@ -243,20 +244,23 @@ The `<identifier>` is the value from the `## Packages` table row whose `Path` ma
 
 | Exit code | Meaning (qf CLI) | What to do |
 |-----------|------------------|------------|
-| `0` | Uploaded | Record the item as uploaded. |
-| `3` | The server rejected the token (401) | Tell the user: "The saved sign-in for `<identifier>` was rejected or has ended. In your own terminal, run `qf login <identifier>` and confirm the overwrite, then re-run `/qf-run`." Skip the remaining uploads for this identifier; continue with other identifiers. |
-| `4` | Access denied or plan limit (402/403) | Record the failure with the stderr verbatim. Continue. |
-| `5` | Not found (404) | Record the failure with the stderr verbatim. If the stderr says the environment was not found, add: "Your Qualflare project has no environment named `<$QF_ENVIRONMENT, or development if unset>`. Create it in the project settings, or set `QF_ENVIRONMENT` to an environment the project has." Continue. |
-| `7` | Transient (429 or 5xx) | Retry the same upload once. If it fails again, record the failure with the stderr verbatim. Continue. |
-| `1` | Any other error (bad file, parse error, unknown identifier, bad flag) | If the stderr starts with `Error: no identifier "<identifier>" configured`, treat it like a missing identifier in the auth pre-flight and stop. Otherwise record the failure with the stderr verbatim and continue. |
+| `0` | Uploaded | Record the item as uploaded. Keep its stderr lines that start `warning: ` or `storage is full` for the summary (see below). |
+| `1` and stderr has `no tests found` | The report holds zero test results | Quote the CLI line verbatim (for one file it reads `Error: no tests found in 1 file(s) (0 tests); nothing was uploaded. Pass --allow-empty if an empty report is expected`), say "no tests ran; the report at `<path>` has zero test results, so nothing was uploaded", tell the user to check the report path and the runner's reporter settings, and treat it as a run problem, not a CLI fault. Mention `--allow-empty` only when the user asks how to upload an empty report. Continue. |
+| `1` (any other stderr) | Arguments, report or configuration rejected | The CLI rejected the arguments or the report (not a network problem). Quote stderr verbatim and fix the command or report path; do not retry unchanged. If stderr contains `no identifier`, say the identifier is not configured and send the user to `/qf-init`. Continue with other items. |
+| `3` | Sign-in rejected (401), sign-in ended, issuer or endpoint mismatch, or a rejected `QF_TOKEN` | Record the failure and quote the CLI's own hint from stderr verbatim instead of paraphrasing it (it names the fix, for example running `qf login <identifier>` in the user's own terminal). Skip the remaining uploads for this identifier; continue with other identifiers. |
+| `4` | Access denied or plan limit (402/403) | No access to this project. Quote the CLI's hint; the user must get access or use another identifier. Do not retry. Continue with other identifiers. |
+| `5` | Not found (404) | Project not found for this identifier. Quote the CLI's hint and ask the user to check the identifier in `.qualflare/test-state.md`. Do not retry. If the stderr says the environment was not found, add instead: "Your Qualflare project has no environment named `<$QF_ENVIRONMENT, or development if unset>`. Create it in the project settings, or set `QF_ENVIRONMENT` to an environment the project has." Continue. |
+| `7` | Network error, timeout, 429 or 5xx | The upload may have been recorded. Record the failure with the stderr verbatim, tell the user to check the project's launches before running `/qf-run` again, and do not retry automatically. Continue. |
+
+**Warnings from successful uploads.** After each upload that exited 0, copy any stderr line starting `warning: ` or `storage is full` into the summary under `Warnings:`; never print `Uploaded to Qualflare` without them.
 
 **Diagnosis discipline (strict):**
 
-When `qf collect` fails, your job is to **report the CLI's stderr verbatim** — not to diagnose what's wrong with the user's CLI install. In particular, you MUST NOT:
+When `qf collect` fails, your job is to **report the CLI's stderr verbatim** — not to diagnose what's wrong with the user's CLI install. You may quote the CLI's own remediation text: it names the fix for its own errors. Beyond that, you MUST NOT:
 
-- Read `~/.config/qualflare/config.toml`, `~/Library/Application Support/qualflare/config.toml`, or any other CLI config file for diagnosis. The auth store contains only `{schema_version, identifiers.<id>.token}` — there are no other fields to inspect or suggest.
-- Suggest `--api-endpoint`, `QF_API_ENDPOINT`, `--api-key`, `QF_API_KEY`, or any flag / env var not explicitly listed in this skill. The API endpoint is hardcoded in the CLI binary (`https://api.qualflare.com`) and is not user-configurable. `QF_API_KEY` is intentionally ignored by the CLI. The one env var you may mention is `QF_ENVIRONMENT`, and only for the exit-code-5 environment case above.
-- Recommend re-running `/qf-init` "to capture missing configuration" — `/qf-init` writes nothing the CLI reads at runtime beyond the token registered via `qf login`.
+- Read `~/.config/qualflare/config.toml`, `~/Library/Application Support/qualflare/config.toml`, or any other CLI config file for diagnosis.
+- Suggest `--api-endpoint`, `QF_API_ENDPOINT`, `--api-key`, `QF_API_KEY`, or any flag / env var not explicitly listed in this skill. `QF_API_KEY` is intentionally ignored by the CLI. You may mention `QF_ENVIRONMENT` only for the exit-code-5 environment case above, and `QF_API_URL` only when the CLI's own stderr names it. `QF_TOKEN` is an environment variable that every `qf` command uses directly and never saves.
+- Recommend re-running `/qf-init` "to capture missing configuration" — `/qf-init` writes nothing the CLI reads at runtime; sign-ins come from `qf login`.
 
 Outside the cases in the exit-code table, record the raw stderr in the failure list and move on. Do not theorize.
 
@@ -272,6 +276,13 @@ Upload failures:
 ## Step 4 — Print summary
 
 After all uploads are attempted, print a results summary. The last line reports what was actually uploaded: print `Uploaded to Qualflare ✅` only when **every** upload exited 0. Otherwise print `Uploaded <N> of <M> result sets to Qualflare ⚠️ — see "Upload failures" above.` (or `Nothing was uploaded to Qualflare ❌` when N is 0).
+
+When an upload that exited 0 printed `warning: ` or `storage is full` lines on stderr, print them verbatim under `Warnings:` just before that last line, one per line with the package and framework, for example:
+
+```
+Warnings:
+  packages/web / playwright  — warning: storage is full: 3 file(s) were not uploaded. <the CLI's hint>
+```
 
 **Single-package format** (work queue had only one package, i.e., `(root)`):
 

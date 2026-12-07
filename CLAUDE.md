@@ -26,9 +26,9 @@ qualflare-ai/
 ├── hooks/
 │   ├── hooks.json           # Registers the SessionStart context hook and the Stop hook
 │   ├── session-start.mjs    # SessionStart: prints the `Qualflare context: {json}` line
-│   ├── stop-hook.mjs        # Node script: reads transcript, suggests /qf-cover
+│   ├── stop-hook.mjs        # Node script: reads transcript, suggests /qf-cover once per change set
 │   ├── classify.mjs         # Nudge rules, shared with the omp extension
-│   └── stop-hook.test.mjs   # Tests (node --test)
+│   └── stop-hook.test.mjs, hooks-json.test.mjs   # Tests (node --test)
 ├── omp/                     # omp support (package.json "omp.extensions")
 │   ├── qualflare.mjs        # Injects the Qualflare context line, end-of-session nudge
 │   ├── lib.mjs              # Pure helpers (withContext context injection, omp edit parsing)
@@ -37,13 +37,14 @@ qualflare-ai/
 │   ├── context.mjs          # Builds the `Qualflare context: {json}` line per host
 │   ├── edits.mjs            # apply_patch / edit parsing; config.mjs reads .qualflare/config.json
 │   ├── trivial.mjs          # isTrivialChange: the one trivial-edit rule every adapter uses
+│   ├── state.mjs            # Per-session reminder state (Claude: <CLAUDE_CONFIG_DIR|~/.claude>/qualflare/sessions/)
 │   ├── frontmatter.mjs      # SKILL.md frontmatter parsing incl. `>`/`|` block scalars (OpenCode skill registration)
 │   ├── main.mjs             # isMain(): realpath-safe CLI entry guard for every script
 │   ├── install/             # Installer logic: Codex skills+hooks, OpenCode plugin link, ownership record (+ file sha256s)
 │   └── *.test.mjs, install/install.test.mjs
 ├── bin/qualflare-ai.mjs     # `install|uninstall --host codex|opencode`, `status` (package.json "bin")
 ├── codex/                   # Codex hook adapter (SessionStart context, PostToolUse edits, Stop reminder)
-│   ├── hooks.mjs, state.mjs # state lives in $CODEX_HOME/qualflare/sessions/
+│   ├── hooks.mjs, state.mjs # state.mjs re-exports lib/state.mjs; state lives in $CODEX_HOME/qualflare/sessions/
 │   └── *.test.mjs
 ├── opencode/                # OpenCode v2 plugin (package.json "exports": ".", "./tui", "./rpc")
 │   ├── index.mjs, tui.mjs, rpc.mjs, lib.mjs

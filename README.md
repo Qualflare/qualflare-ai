@@ -184,7 +184,7 @@ The reminder is passive. It never blocks the session, sends a prompt, runs tests
 
 | Host | How it shows | Turn it on or off |
 |------|--------------|-------------------|
-| Claude Code | A Stop hook message | `/qf-hook on\|off` |
+| Claude Code | A Stop hook message, once per change set | `/qf-hook on\|off` |
 | Codex CLI | A hook message | `$qualflare:qf-hook on\|off` |
 | OpenCode | A toast | Pick `@qf-hook` from the `@` list, then type `on` or `off` |
 | omp | A notice when a turn ends | `/skill:qf-hook on\|off` |
@@ -241,7 +241,7 @@ What was checked on the real hosts for this release. Anything in the last column
 
 | Host | Version tested | Date | Not verified yet |
 |------|----------------|------|------------------|
-| Claude Code | 2.1.284 | 2026-12-02 | Marketplace install (the run loaded the plugin from a local directory); the reminder repeats at every turn end until tests are written, as in 0.22.0 |
+| Claude Code | 2.1.284 | 2026-12-02 | Marketplace install (the run loaded the plugin from a local directory); the once-per-change-set reminder, added after this run |
 | Codex CLI | 0.172.0 (app-server updated itself to 0.173.0 during the run) | 2026-12-03 | Versions newer than 0.173.0 |
 | OpenCode | 2.4.3 (v2 only) | 2026-12-03 | The reminder after GPT models' `patch` edits; running alongside the Codex install |
 | omp | 19.4.1 | 2026-12-03 | Install from the GitHub marketplace (the run used a local copy) |

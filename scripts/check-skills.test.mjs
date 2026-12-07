@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, mkdtempSync, rmSync, writeF
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DATA_RULE_FOREIGN, DATA_RULE_OWNER, PATHS_PREAMBLE, checkPlugin } from './check-skills.mjs';
+import { DATA_RULE_FOREIGN, DATA_RULE_OWNER, PATHS_PREAMBLE, bashPatterns, checkPlugin } from './check-skills.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -444,6 +444,49 @@ test('Bash(go test *) and Bash(qf:*) pass', () => {
   const hit = permHits(tools, body);
   assert.ok(!hit.includes('permission-wildcard'), hit.join());
   assert.ok(!hit.includes('permission-unused'), hit.join());
+});
+
+test('bashPatterns reads comma-separated, space-separated and list allowed-tools', () => {
+  const prefixes = (v) => bashPatterns(v).map((p) => p.prefix);
+  assert.deepEqual(prefixes('Bash(node:*), Read'), ['node']);
+  assert.deepEqual(prefixes('Read, Bash(rm -rf:*), Glob'), ['rm -rf']);
+  assert.deepEqual(prefixes('Read,Bash(git:*),Bash(qf:*)'), ['git', 'qf']);
+  assert.deepEqual(prefixes('Read Bash(go test *) Bash(qf:*)'), ['go test', 'qf']);
+  // A `)` or `,` inside a pattern does not end it.
+  assert.deepEqual(prefixes('Bash(rm -rf "$(pwd)/x"), Bash(qf:*)'), ['rm -rf "$(pwd)/x"', 'qf']);
+  assert.deepEqual(prefixes('Bash(npx --no-install mocha --reporter json,spec *)'), ['npx --no-install mocha --reporter json,spec']);
+  // YAML list entries (block or flow), quoted or not.
+  assert.deepEqual(prefixes(['Read', 'Bash(node:*)', '"Bash(rm -rf:*)"']), ['node', 'rm -rf']);
+  assert.deepEqual(prefixes('[Read, "Bash(git:*)", Bash(qf:*)]'), ['git', 'qf']);
+  assert.deepEqual(prefixes('Read, Bash'), ['']);
+});
+
+test('comma-separated and YAML-list allowed-tools are linted like space-separated ones', () => {
+  const body = 'Run `node -p "1"`, `rm -rf "<R>/x"` and `qf version`.';
+  for (const tools of ['Read, Bash(node:*), Glob', 'Read, Bash(rm -rf:*), Glob', '[Read, Bash(node:*)]', '"Read, Bash(rm -rf:*)"']) {
+    assert.ok(permHits(tools, body).includes('permission-wildcard'), tools);
+  }
+  const listed = (items, indent = '  ') => checksHit(plugin({
+    'skills/a/SKILL.md': `---\nname: a\ndescription: test\nallowed-tools:\n${items.map((i) => `${indent}- ${i}`).join('\n')}\nmodel: inherit\n---\n\n${body}\n`,
+  }));
+  assert.ok(listed(['Read', 'Bash(node:*)']).includes('permission-wildcard'));
+  assert.ok(listed(['Read', '"Bash(rm -rf:*)"', 'Glob']).includes('permission-wildcard'));
+  assert.ok(listed(['Read', 'Bash(rm -rf:*)'], '').includes('permission-wildcard'));
+  assert.ok(listed(['Read', 'Bash(grep:*)']).includes('permission-unused'));
+  const clean = listed(['Read', 'Bash(qf:*)']);
+  assert.ok(!clean.includes('permission-wildcard') && !clean.includes('permission-unused'), clean.join());
+  // An unclosed pattern is not skipped.
+  assert.ok(permHits('Read, Bash(qf:*', body).includes('permission-wildcard'));
+  const commas = permHits('Read, Bash(qf:*), Glob', body);
+  assert.ok(!commas.includes('permission-wildcard') && !commas.includes('permission-unused'), commas.join());
+});
+
+test('an allowed-tools key the lint reads no entries from is flagged', () => {
+  const at = (fm) => checksHit(plugin({ 'skills/a/SKILL.md': `---\nname: a\ndescription: test\n${fm}\n---\n\nRun \`qf version\`.\n` }));
+  assert.ok(at('allowed-tools:').includes('permission-wildcard'));
+  assert.ok(at('allowed-tools: ""').includes('permission-wildcard'));
+  assert.ok(at('allowed-tools:\n  Bash: "node:*"').includes('permission-wildcard'));
+  assert.ok(!at('allowed-tools: Read').includes('permission-wildcard'));
 });
 
 test('a Bash pattern whose command the body never runs is flagged', () => {

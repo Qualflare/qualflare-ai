@@ -1,0 +1,10 @@
+{
+  "type": "toolCall",
+  "id": "call_edit_rp_1",
+  "name": "edit",
+  "arguments": {
+    "path": "src/cart/total.ts",
+    "old_string": "sum + item.price,",
+    "new_string": "sum + item.price * item.quantity,"
+  }
+}

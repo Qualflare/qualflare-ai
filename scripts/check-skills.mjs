@@ -12,6 +12,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { frontmatter } from '../lib/frontmatter.mjs';
 import { isMain } from '../lib/main.mjs';
+import { parseSlugsMarkdown } from './slugs.mjs';
 
 export { frontmatter };
 
@@ -118,7 +119,7 @@ Resolve these once, before Step 1, and use the absolute values everywhere below.
 
 - **Qualflare context:** the line starting \`Qualflare context:\` that this session's Qualflare integration provides. Its JSON has \`project_root\`, \`qualflare_root\`, \`instructions_file\` and \`invoke\`.
 - \`<project-root>\`: \`project_root\` from the context. Without a context line: the nearest directory, from the current working directory up to the top of its Git worktree, that contains \`.qualflare/test-state.md\`; otherwise the current working directory.
-- \`<qualflare-root>\`: \`qualflare_root\` from the context. Without a context line: the directory two levels above this \`SKILL.md\` after resolving symlinks (\`realpath\`). Your host may show this skill's symlink path or its target; both resolve to the same install.
+- \`<qualflare-root>\`: \`qualflare_root\` from the context. Without a context line: the directory that contains \`skills/\` (from the folder holding this \`SKILL.md\`, go up two levels, \`../..\`, after resolving symlinks with \`realpath\`). Your host may show this skill's symlink path or its target; both resolve to the same install.
 - Skills below are written as \`/\` plus the full skill name, e.g. \`/qf-cover\`. When telling the user how to run one, take the context's \`invoke\` pattern and replace \`<name>\` with the full skill name: \`$qualflare:<name>\` becomes \`$qualflare:qf-cover\`, \`@<name>\` becomes \`@qf-cover\`, \`/skill:<name>\` becomes \`/skill:qf-cover\`. If the pattern starts with \`@\`, tell them to pick the skill from the \`@\` list (typing the name alone does not load it), e.g. "pick @qf-cover from the @ list". Without a context line, keep the \`/qf-cover\` form.
 - If this text still contains a literal dollar-sign \`ARGUMENTS\` placeholder, it means the text the user typed after the skill name (empty if none).`;
 
@@ -605,6 +606,35 @@ export function checkResultRemovedBeforeRun({ root }) {
   return out;
 }
 
+// A `- **`<slug>`**` bullet under **Framework selection:** (qf-cover) names the
+// slug a test-state.md row carries. A name that is not a slug (`pytest` for
+// `python`) matches no row, so the model guesses the framework.
+export function checkFrameworkBullets({ root, files }) {
+  const out = [];
+  const ref = join(root, 'skills', 'qf-init', 'references', 'framework-slugs.md');
+  if (!existsSync(ref)) return out;
+  const slugs = new Set(parseSlugsMarkdown(readFileSync(ref, 'utf8')).slugs);
+  for (const f of files) {
+    const start = f.text.indexOf('**Framework selection:**');
+    if (start < 0) continue;
+    const rest = f.text.slice(start + 2);
+    const end = rest.search(/\n(?:\*\*|#)/);
+    const sect = f.text.slice(start, end < 0 ? f.text.length : start + 2 + end);
+    each(/^- (\*\*`[^`]+`\*\*(?: or \*\*`[^`]+`\*\*)*)/m, sect, (m) => {
+      for (const [, name] of m[1].matchAll(/`([^`]+)`/g)) {
+        if (slugs.has(name)) continue;
+        out.push({
+          check: 'framework-bullets',
+          file: f.rel,
+          line: lineOf(f.text, start + m.index),
+          message: `framework bullet "${name}" is not a slug in skills/qf-init/references/framework-slugs.md`,
+        });
+      }
+    });
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Skill permissions (R8). Claude Code runs a pre-approved `Bash(...)` pattern
 // with no prompt, so a skill driven by repository content (state files, reports,
@@ -819,6 +849,7 @@ export const CHECKS = [
   checkMochawesomeFilenameCollision,
   checkSingleModuleJunitCollect,
   checkUnquotedResultPath,
+  checkFrameworkBullets,
   checkSkillPermissions,
   checkDataRule,
 ];

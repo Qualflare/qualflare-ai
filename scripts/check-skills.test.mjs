@@ -1,7 +1,7 @@
 // Tests for scripts/check-skills.mjs. Run: node --test scripts/check-skills.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, readdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -567,4 +567,21 @@ test('an unquoted <R> in a command is flagged and a quoted one passes', () => {
   ]) {
     assert.ok(!hits(body, 'unquoted-result-path'), body);
   }
+});
+
+test('PATHS_PREAMBLE names the directory that contains skills/', () => {
+  const line = PATHS_PREAMBLE.split('\n').find((l) => l.startsWith('- `<qualflare-root>`'));
+  assert.ok(line, 'the preamble has a <qualflare-root> line');
+  assert.ok(line.includes('Without a context line: the directory that contains `skills/` (from the folder holding this `SKILL.md`, go up two levels, `../..`, after resolving symlinks with `realpath`).'), line);
+  // The old wording counted from the file, one level short of the root.
+  assert.ok(!line.includes('two levels above this `SKILL.md`'), line);
+});
+
+test('a framework bullet whose slug is not in framework-slugs.md is flagged', () => {
+  const ref = readFileSync(join(REPO, 'skills/qf-init/references/framework-slugs.md'), 'utf8');
+  const cover = (bullets) => skill('qf-cover', `**Framework selection:**\nPick one.\n\n${bullets}\n\n**General rules:**\n- **\`notaslug\`** is outside the list.`);
+  const hit = (bullets) => checksHit(plugin({ 'skills/qf-init/references/framework-slugs.md': ref, 'skills/qf-cover/SKILL.md': cover(bullets) })).includes('framework-bullets');
+  assert.ok(hit('- **`pytest`** (Python): x'));
+  assert.ok(hit('- **`junit`** or **`nunit`** (Java): x'));
+  assert.ok(!hit('- **`python`** (Python, pytest): x\n- **`junit`** or **`testng`** (Java/Kotlin): x'));
 });

@@ -16,7 +16,7 @@ Resolve these once, before Step 1, and use the absolute values everywhere below.
 
 - **Qualflare context:** the line starting `Qualflare context:` that this session's Qualflare integration provides. Its JSON has `project_root`, `qualflare_root`, `instructions_file` and `invoke`.
 - `<project-root>`: `project_root` from the context. Without a context line: the nearest directory, from the current working directory up to the top of its Git worktree, that contains `.qualflare/test-state.md`; otherwise the current working directory.
-- `<qualflare-root>`: `qualflare_root` from the context. Without a context line: the directory two levels above this `SKILL.md` after resolving symlinks (`realpath`). Your host may show this skill's symlink path or its target; both resolve to the same install.
+- `<qualflare-root>`: `qualflare_root` from the context. Without a context line: the directory that contains `skills/` (from the folder holding this `SKILL.md`, go up two levels, `../..`, after resolving symlinks with `realpath`). Your host may show this skill's symlink path or its target; both resolve to the same install.
 - Skills below are written as `/` plus the full skill name, e.g. `/qf-cover`. When telling the user how to run one, take the context's `invoke` pattern and replace `<name>` with the full skill name: `$qualflare:<name>` becomes `$qualflare:qf-cover`, `@<name>` becomes `@qf-cover`, `/skill:<name>` becomes `/skill:qf-cover`. If the pattern starts with `@`, tell them to pick the skill from the `@` list (typing the name alone does not load it), e.g. "pick @qf-cover from the @ list". Without a context line, keep the `/qf-cover` form.
 - If this text still contains a literal dollar-sign `ARGUMENTS` placeholder, it means the text the user typed after the skill name (empty if none).
 
@@ -41,11 +41,7 @@ Build an update queue — one item per table row:
 [{ package, slug, storedCount, topLevelPaths }]
 ```
 
-**Filter via `$ARGUMENTS`** (same tie-breaker as other qf commands: `/` = package path, no `/` = slug):
-- `$ARGUMENTS` contains `/` → keep only items whose `package` starts with that prefix.
-- `$ARGUMENTS` is a single word without `/` → keep only items whose `slug` matches.
-- `$ARGUMENTS` contains both a `/`-token and a word → apply both filters.
-- `$ARGUMENTS` is empty → process all rows.
+**Filter via `$ARGUMENTS`**: read `<qualflare-root>/skills/qf-init/references/arguments.md` and apply its rules, in order, to this queue (for example `jest`, `packages/web` or `packages/web jest`).
 
 If the filtered queue is empty, tell the user:
 > "No matching frameworks found for `<$ARGUMENTS>`. Run `/qf-state` to see available packages and slugs."
@@ -58,7 +54,7 @@ Stop here.
 
 Read the glob patterns from `<qualflare-root>/skills/qf-init/references/framework-slugs.md`. Locate the "Test-File Globs Per Slug" table and extract the patterns for each slug in the queue. Drop from the queue any slug whose cell is `*(skip counting)*` — it has no test-file glob, and its stored count is left as is.
 
-For each item in the queue, run Glob using each of that slug's patterns, scoped to the `Top-level paths` from the row. Exclude results under `node_modules/`, `vendor/`, `dist/`, `build/`, `.next/`, `.git/`, `__pycache__/`.
+For each item in the queue, run Glob using each of that slug's patterns, scoped to the `Top-level paths` cell from the row: for each directory `<dir>` in the cell and each pattern `<glob>`, Glob `<dir>/<glob>` from `<project-root>` (for `.`, the glob alone). An entry that contains a glob character (for example `src/**/*.test.ts`, written by an older `/qf-init`) means the directory part before the first segment containing `*` (`src`; `.` when the first segment has one). Exclude results under `node_modules/`, `vendor/`, `dist/`, `build/`, `.next/`, `.git/`, `__pycache__/`.
 
 Sum the unique matches across all patterns for the slug. This is `liveCount`.
 

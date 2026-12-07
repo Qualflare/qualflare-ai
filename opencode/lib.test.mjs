@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SessionEdits, editsFromToolEvent, loadSkills, registerSkills } from './lib.mjs';
 import { OPENCODE_REMINDER_INVOKE } from '../lib/context.mjs';
+import { QualflareRpc } from './rpc.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const fixture = (n) => JSON.parse(readFileSync(join(repoRoot, 'tests/fixtures/hosts/opencode', `${n}.json`), 'utf8'));
@@ -98,4 +99,23 @@ test('registerSkills adds each skill unchanged', () => {
   registerSkills({ add: (s) => added.push(s) }, skills);
   assert.equal(added.length, 8);
   added.forEach((s, i) => assert.equal(s, skills[i]));
+});
+
+test('SessionEdits drops the oldest edits beyond maxEdits', () => {
+  const s = new SessionEdits({ maxEdits: 2 });
+  // The oldest edit is a test file, which alone would suppress the reminder.
+  s.record('a', big('/p/src/cart.test.js'));
+  s.record('a', big('/p/src/a.js'));
+  s.record('a', [...big('/p/src/b.js'), ...big('/p/src/c.js')]);
+  assert.match(s.reminder('a', OPENCODE_REMINDER_INVOKE), /: 2 source file\(s\)/);
+});
+
+test('the reminder RPC input schema requires exactly sessionID', () => {
+  const input = QualflareRpc.methods.reminder.input;
+  assert.equal(input.type, 'object');
+  assert.deepEqual(input.required, ['sessionID']);
+  assert.deepEqual(input.properties, { sessionID: { type: 'string' } });
+  assert.equal(input.additionalProperties, false);
+  // The TUI sends { sessionID } taken from the live event (O5).
+  assert.deepEqual(Object.keys(fixture('execution-succeeded').data), ['sessionID']);
 });

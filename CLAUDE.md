@@ -49,7 +49,7 @@ qualflare-ai/
 │   └── *.test.mjs
 ├── opencode/                # OpenCode v2 plugin (package.json "exports": ".", "./tui", "./rpc")
 │   ├── index.mjs, tui.mjs, rpc.mjs, lib.mjs
-│   └── lib.test.mjs, index.test.mjs (setup() with a fake host ctx)
+│   └── lib.test.mjs, index.test.mjs (setup() with a fake host ctx), tui.test.mjs (fake TUI context)
 ├── docs/host-contracts.md   # Evidence for every Codex/OpenCode/omp/Claude host contract
 ├── scripts/
 │   ├── check-slugs.sh            # Verify framework-slugs.md matches the CLI's Go source

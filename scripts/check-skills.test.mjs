@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, mkdtempSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DATA_RULE_FOREIGN, DATA_RULE_OWNER, PATHS_PREAMBLE, bashPatterns, checkPlugin } from './check-skills.mjs';
+import { DATA_RULE_FOREIGN, DATA_RULE_OWNER, PATHS_PREAMBLE, bashPatterns, checkPlugin, permissionProblem } from './check-skills.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -484,6 +484,10 @@ test('a prefix that ends at an environment runner or a forbidden program is flag
     'Bash(sudo npx --no-install *)',
     'Bash(npx --no-install node *)',
   ]) assert.ok(permHits(`Read ${tools}`, body).includes('permission-wildcard'), tools);
+  // A prefix that ends at rm is a delete (R8a), not a runner.
+  const [sudoRm] = bashPatterns('Bash(sudo rm -rf *)');
+  assert.match(permissionProblem(sudoRm), /^pre-approves a delete/);
+  assert.match(permissionProblem(bashPatterns('Bash(npx --no-install node *)')[0]), /^ends at `node`/);
   // Naming the program after the runner fixes what runs.
   for (const tools of ['Bash(npx --no-install jest *)', 'Bash(bundle exec rspec *)', 'Bash(npx --no-install vitest run *)', 'Bash(npx --no-install cypress run *)']) {
     const hit = permHits(`Read ${tools}`, body);

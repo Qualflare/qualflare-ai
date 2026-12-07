@@ -238,6 +238,12 @@ Run `qf-doctor` first. It checks the things that break most often:
 
 Most issues are a missing CLI or a missing `qf login`. Fix what the doctor flags and run it again.
 
+## Platforms
+
+macOS and Linux are tested. The Codex and OpenCode installer stops on Windows (`Windows is not supported yet`). Claude Code and omp install through their own marketplaces, so the installer is not involved; the hook commands quote their paths, but nothing here has been run on Windows.
+
+If you run the installer with `--host claude` or `--host omp`, it prints that host's marketplace commands (shown under [Install](#install)) and exits without changing anything.
+
 ## Tested hosts
 
 What was checked on the real hosts for this release. Anything in the last column has not been verified live on that host yet.
@@ -251,7 +257,7 @@ What was checked on the real hosts for this release. Anything in the last column
 
 On all four hosts, on macOS, the run covered setup, coverage, run with upload, fix and rerun, doctor, and the reminder and its toggle. Codex CLI, OpenCode and omp also ran install and uninstall. Full detail is in the [v0.23.0 release notes](https://github.com/Qualflare/qualflare-ai/releases/tag/v0.23.0).
 
-Windows is not supported by the Codex and OpenCode installer. Hosted, IDE and desktop surfaces have not been tested.
+Hosted, IDE and desktop surfaces have not been tested.
 
 ## Contributing
 

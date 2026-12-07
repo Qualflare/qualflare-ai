@@ -43,7 +43,7 @@ qualflare-ai/
 │   ├── install/             # Installer logic: Codex skills+hooks, OpenCode plugin link, ownership record (+ file sha256s)
 │   │   └── lock.mjs         # withLock: one installer at a time (<data>/.install.lock); record written before links and hooks
 │   └── *.test.mjs, install/install.test.mjs
-├── bin/qualflare-ai.mjs     # `install|uninstall --host codex|opencode`, `status` (package.json "bin")
+├── bin/qualflare-ai.mjs     # `install|uninstall --host codex|opencode`, `status`; `--host claude|omp` prints marketplace commands (package.json "bin")
 ├── codex/                   # Codex hook adapter (SessionStart context, PostToolUse edits, Stop reminder)
 │   ├── hooks.mjs, state.mjs # state.mjs re-exports lib/state.mjs; state lives in $CODEX_HOME/qualflare/sessions/
 │   └── *.test.mjs
@@ -104,7 +104,7 @@ turn it red without a plugin change.
 
 ## Hosts and tested versions
 
-Claude Code (2.1.284 in CI), Codex CLI (tested with 0.172.0–0.173.0; its managed app-server self-updates, so never claim one exact version), OpenCode 2.4.3 (v2 only; `opencode-ai@latest` is v1), omp as installed. macOS and Linux; the installer exits 1 on Windows. Each host gets the same `Qualflare context:` line from `lib/context.mjs`, and skills read it instead of host placeholders. Agents never install or run Codex or OpenCode here; contracts come from `docs/host-contracts.md`.
+Claude Code (2.1.284 in CI), Codex CLI (tested with 0.172.0–0.173.0; its managed app-server self-updates, so never claim one exact version), OpenCode 2.4.3 (v2 only; `opencode-ai@latest` is v1), omp as installed. macOS and Linux are tested; nothing has been run on Windows. The Codex/OpenCode installer exits 1 on Windows. Claude Code and omp install from their marketplaces: `install --host claude|omp` prints `MARKETPLACE_HELP` (`bin/qualflare-ai.mjs`, evidence C10/M7) and exits 1, and `scripts/docs.test.mjs` keeps README's commands equal to it. README's `## Platforms` section states this for users. Each host gets the same `Qualflare context:` line from `lib/context.mjs`, and skills read it instead of host placeholders. Agents never install or run Codex or OpenCode here; contracts come from `docs/host-contracts.md`.
 
 ## Testing locally
 

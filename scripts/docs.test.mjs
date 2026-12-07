@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MARKETPLACE_HELP } from '../bin/qualflare-ai.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => readFileSync(join(REPO, rel), 'utf8');
@@ -63,4 +64,24 @@ test('README in-page anchors resolve', () => {
   );
   const links = [...readme.matchAll(/\]\(#([^)]+)\)/g)].map(([, a]) => a);
   for (const a of links) assert.ok(slugs.has(a), `#${a} has no matching heading`);
+});
+
+test('README marketplace commands match the ones the CLI prints', () => {
+  const readme = read('README.md');
+  const lines = Object.values(MARKETPLACE_HELP).flat();
+  assert.ok(lines.length >= 4);
+  for (const l of lines) assert.ok(readme.includes(`\n${l}\n`), `README does not show \`${l}\` on its own line`);
+});
+
+test('README has a Platforms section that names Windows', () => {
+  const readme = read('README.md');
+  const platforms = readme.indexOf('\n## Platforms\n');
+  const tested = readme.indexOf('\n## Tested hosts\n');
+  assert.ok(platforms !== -1, 'no ## Platforms heading');
+  assert.ok(platforms < tested, '## Platforms is not before ## Tested hosts');
+  const body = section(readme, '\n## Platforms\n');
+  assert.match(body, /Windows/);
+  assert.match(body, /macOS and Linux/);
+  // Platform support is stated once, in ## Platforms.
+  assert.doesNotMatch(section(readme, '\n## Tested hosts\n'), /Windows/);
 });

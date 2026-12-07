@@ -322,6 +322,14 @@ test('qf-run pre-approves git symbolic-ref only after its body runs it', () => {
   assert.deepEqual(violations(checkSkillPermissions, ['permission-unused', 'permission-wildcard'], ['qf-run']), []);
 });
 
+// A file result under a project path with spaces (/Users/Jane Doe/...) splits
+// into two arguments at upload time unless the template quotes it.
+test('qf-run Step 3 quotes the result path in the upload command', () => {
+  const step3 = runStep3();
+  assert.ok(step3.includes('qf <identifier> collect "<result-path>" \\'), step3);
+  assert.ok(!step3.includes('collect <result-path>'), step3);
+});
+
 test('qf-run omits --branch on a detached HEAD', () => {
   const step3 = runStep3();
   const at = step3.indexOf('git symbolic-ref --short -q HEAD');

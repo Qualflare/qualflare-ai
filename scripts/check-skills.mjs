@@ -523,12 +523,14 @@ export function checkSingleModuleJunitCollect({ files }) {
   return out;
 }
 
-// A result path `<R>` on a command line must be quoted: a project under
-// `/Users/Jo Smith/code` splits `json:<R>/x.json` into two arguments and the
-// runner writes nowhere. Checks fenced lines and table rows (where commands
-// live); a `<R>` right after `=`, `:` or whitespace is unquoted unless an odd
-// number of `"` precede it on its line (it sits inside a quoted argument, as in
-// `"reportDir=<R>/cypress,..."`).
+// A result path (`<R>`, or `<result-path>` in the upload command) on a command
+// line must be quoted: a project under `/Users/Jo Smith/code` splits
+// `json:<R>/x.json` into two arguments and the runner writes nowhere. Checks
+// fenced lines and table rows (where commands live); a placeholder right after
+// `=`, `:` or whitespace is unquoted unless an odd number of `"` precede it on its
+// line (it sits inside a quoted argument, as in `"reportDir=<R>/cypress,..."`).
+const RESULT_PATHS = ['<R>', '<result-path>'];
+
 export function checkUnquotedResultPath({ files }) {
   const out = [];
   for (const f of files) {
@@ -537,15 +539,17 @@ export function checkUnquotedResultPath({ files }) {
     for (const line of f.text.split('\n')) {
       if (/^\s*```/.test(line)) inFence = !inFence;
       else if (inFence || /^\s*\|/.test(line)) {
-        for (let i = line.indexOf('<R>'); i >= 0; i = line.indexOf('<R>', i + 1)) {
-          if (!/[=:\s]/.test(line[i - 1] ?? '')) continue;
-          if (line.slice(0, i).split('"').length % 2 === 0) continue; // odd number of quotes before
-          out.push({
-            check: 'unquoted-result-path',
-            file: f.rel,
-            line: lineOf(f.text, offset + i),
-            message: `"${line.slice(Math.max(0, i - 20), i + 3).trim()}": quote the result path ("<R>/...") so a project path with spaces stays one argument`,
-          });
+        for (const ph of RESULT_PATHS) {
+          for (let i = line.indexOf(ph); i >= 0; i = line.indexOf(ph, i + 1)) {
+            if (!/[=:\s]/.test(line[i - 1] ?? '')) continue;
+            if (line.slice(0, i).split('"').length % 2 === 0) continue; // odd number of quotes before
+            out.push({
+              check: 'unquoted-result-path',
+              file: f.rel,
+              line: lineOf(f.text, offset + i),
+              message: `"${line.slice(Math.max(0, i - 20), i + ph.length).trim()}": quote the result path ("${ph === '<R>' ? '<R>/...' : ph}") so a project path with spaces stays one argument`,
+            });
+          }
         }
       }
       offset += line.length + 1;

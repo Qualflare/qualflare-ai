@@ -12,6 +12,7 @@ import {
   frontmatter,
   pluginFiles,
 } from './check-skills.mjs';
+import { compareReservedNames } from './check-qf-commands.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SKILLS = ['qf-cover', 'qf-doctor', 'qf-fix', 'qf-hook', 'qf-init', 'qf-run', 'qf-state', 'qf-update'];
@@ -280,4 +281,114 @@ test('qf-run cypress note rejects a comma in the project path', () => {
   const text = skill('qf-run');
   const note = text.slice(text.indexOf('**cypress note:**'), text.indexOf('**webdriverio note:**'));
   assert.ok(note.includes('If `<project-root>` contains a comma, stop and tell the user that Cypress cannot write reports there (the reporter options are comma-separated).'), note);
+});
+
+// --- qf-init identifiers and leftovers (AI-049, AI-055) -------------------
+
+/** The part of qf-init from `heading` up to the next `---` separator (templates hold `##` lines). */
+function initSection(heading) {
+  const text = skill('qf-init');
+  const start = text.indexOf(heading);
+  assert.ok(start >= 0, `qf-init has ${heading}`);
+  const end = text.indexOf('\n---\n', start);
+  return text.slice(start, end < 0 ? undefined : end);
+}
+
+/** qf-init's identifier derivation rules, up to the test-state.md template. */
+function derivation() {
+  const text = skill('qf-init');
+  const start = text.indexOf('**Identifier derivation:**');
+  assert.ok(start >= 0, 'qf-init has the identifier derivation');
+  return text.slice(start, text.indexOf('```markdown', start));
+}
+
+const SAVED_ALIAS_QUESTION = '"`<id>` is already saved on this machine. Is that sign-in for this repo\'s Qualflare project? Reply `yes` to reuse it, or give a different alias."';
+const R17_RESERVED = ['login', 'logout', 'projects', 'version', 'list-formats', 'formats', 'lf', 'help', 'completion', '__complete', 'validate'];
+
+test('qf-init derives repo-prefixed identifiers', () => {
+  const d = derivation();
+  assert.ok(d.includes('git rev-parse --show-toplevel'), 'the repo name comes from the worktree top level');
+  assert.ok(d.includes('the basename of `<project-root>`'), 'fallback outside a Git repository');
+  assert.ok(d.includes('`<repo>-<base>`'), d);
+  assert.ok(d.includes('If `<base>` is empty or equals `<repo>`, the identifier is `<repo>`'), d);
+  assert.ok(d.includes('a package called `api` in a repo called `shop` gets `shop-api`'), 'worked example of the prefix');
+});
+
+test('qf-init makes identifiers unique within test-state.md', () => {
+  const d = derivation();
+  assert.ok(d.includes('append `-2`'), d);
+  assert.ok(d.includes('`-3`'), d);
+  assert.ok(d.includes('within 63 characters'), 'the suffix keeps the 63-character limit');
+});
+
+test('qf-init keeps the identifiers of an existing test-state.md', () => {
+  const step5 = initSection('## Step 5');
+  const keep = step5.indexOf('keeps that row\'s `Identifier`');
+  assert.ok(keep >= 0, 'packages listed before keep their identifier');
+  assert.ok(step5.includes('Never rename an identifier on re-init.'), step5);
+  const read = step5.indexOf('read its `## Packages` table before you overwrite it');
+  assert.ok(read >= 0 && read < step5.indexOf('Write (or overwrite)'), 'the previous table is read before the file is overwritten');
+});
+
+test('qf-init asks before reusing a saved alias', () => {
+  const step6 = initSection('## Step 6');
+  const ask = step6.indexOf(SAVED_ALIAS_QUESTION);
+  assert.ok(ask >= 0, 'qf-init asks the exact question');
+  assert.ok(step6.includes('`qf projects` lists but the previous `.qualflare/test-state.md` did not'), 'asked only for aliases new to this repo');
+  const saved = step6.indexOf('All project identifiers are saved on this machine; run `/qf-doctor` to check the sign-ins work.');
+  assert.ok(saved > ask, 'the saved line comes only after the answers');
+  assert.ok(!skill('qf-init').includes('All project identifiers are already authenticated.'));
+});
+
+test('qf-init has no leftover step note', () => {
+  assert.ok(!skill('qf-init').includes('(was Step'));
+});
+
+test('qf-init resolves Step 1 against project-root', () => {
+  const step1 = initSection('## Step 1');
+  assert.ok(step1.includes('Check whether `<project-root>` contains'), step1);
+  assert.ok(!/current (working )?directory/.test(step1.replace('not necessarily the current working directory', '')), step1);
+});
+
+test('qf-init merges config.json keys', () => {
+  const step7 = initSection('## Step 7');
+  const read = step7.indexOf('read `<project-root>/.qualflare/config.json` first');
+  assert.ok(read >= 0, step7);
+  assert.ok(step7.includes('set only `stopHookEnabled`'), step7);
+  assert.ok(step7.includes('keep every other key and value'), step7);
+});
+
+test('qf-init stops on a BEGIN marker without END', () => {
+  const step8 = initSection('## Step 8');
+  const broken = step8.indexOf('contains `<!-- BEGIN qualflare-ai -->` but no `<!-- END qualflare-ai -->` after it');
+  assert.ok(broken >= 0, step8);
+  const rest = step8.slice(broken, step8.indexOf('\n\n', broken));
+  assert.ok(rest.includes('do not change the file'), rest);
+  assert.ok(rest.includes('stop and ask the user'), rest);
+});
+
+test('qf-init adds .qualflare/results/ to .gitignore between markers', () => {
+  const step5 = initSection('## Step 5');
+  const block = '```\n# BEGIN qualflare-ai\n.qualflare/results/\n# END qualflare-ai\n```';
+  assert.ok(step5.includes(block), step5);
+  assert.ok(step5.includes('`<project-root>/.gitignore`'), step5);
+  assert.ok(step5.includes('create it with only the block'), 'a missing .gitignore is created');
+  assert.ok(step5.includes('Never touch lines outside the markers.'), step5);
+  assert.ok(step5.includes('`# BEGIN qualflare-ai` but no `# END qualflare-ai` after it'), 'a broken marker stops');
+});
+
+test('qf-init reserves the validate identifier', () => {
+  assert.deepEqual(compareReservedNames(skill('qf-init'), R17_RESERVED), { missing: [], extra: [] });
+  const d = derivation();
+  assert.ok(d.includes('a repo called `validate`'), d);
+  assert.ok(d.includes('becomes `pkg-validate`'), d);
+});
+
+test('qf-init pre-approves git rev-parse --show-toplevel only after its body runs it', () => {
+  const text = skill('qf-init');
+  const tools = frontmatter(text)['allowed-tools'];
+  assert.ok(tools.includes('Bash(git rev-parse --show-toplevel)'), tools);
+  const body = text.slice(text.indexOf('## Paths and arguments'));
+  assert.ok(body.includes('git rev-parse --show-toplevel'), 'the body runs it');
+  assert.deepEqual(violations(checkSkillPermissions, ['permission-unused', 'permission-wildcard'], ['qf-init']), []);
 });

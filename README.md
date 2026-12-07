@@ -221,10 +221,10 @@ If your tests run with any of these, Qualflare has you covered.
 .qualflare/
 ├── test-state.md    # framework and file-count context (commit)
 ├── config.json      # hook preference (commit)
-└── results/         # raw test-runner output uploaded by qf collect (gitignore)
+└── results/         # raw test-runner output uploaded by qf collect (gitignored)
 ```
 
-Add `.qualflare/results/` to your `.gitignore`. Commit the other two files: they give every session the context it needs without running setup again.
+`qf-init` adds `.qualflare/results/` to your `.gitignore`, between `# BEGIN qualflare-ai` and `# END qualflare-ai` lines; it never changes the lines outside them. Commit the other two files: they give every session the context it needs without running setup again.
 
 `qf-run` uploads to the environment named by `QF_ENVIRONMENT` if you set it, and otherwise to `development`, which every Qualflare project starts with. Qualflare rejects an environment name your project doesn't have.
 

@@ -14,7 +14,7 @@ Resolve these once, before Step 1, and use the absolute values everywhere below.
 
 - **Qualflare context:** the line starting `Qualflare context:` that this session's Qualflare integration provides. Its JSON has `project_root`, `qualflare_root`, `instructions_file` and `invoke`.
 - `<project-root>`: `project_root` from the context. Without a context line: the nearest directory, from the current working directory up to the top of its Git worktree, that contains `.qualflare/test-state.md`; otherwise the current working directory.
-- `<qualflare-root>`: `qualflare_root` from the context. Without a context line: the directory two levels above this `SKILL.md` after resolving symlinks (`realpath`). Your host may show this skill's symlink path or its target; both resolve to the same install.
+- `<qualflare-root>`: `qualflare_root` from the context. Without a context line: the directory that contains `skills/` (from the folder holding this `SKILL.md`, go up two levels, `../..`, after resolving symlinks with `realpath`). Your host may show this skill's symlink path or its target; both resolve to the same install.
 - Skills below are written as `/` plus the full skill name, e.g. `/qf-cover`. When telling the user how to run one, take the context's `invoke` pattern and replace `<name>` with the full skill name: `$qualflare:<name>` becomes `$qualflare:qf-cover`, `@<name>` becomes `@qf-cover`, `/skill:<name>` becomes `/skill:qf-cover`. If the pattern starts with `@`, tell them to pick the skill from the `@` list (typing the name alone does not load it), e.g. "pick @qf-cover from the @ list". Without a context line, keep the `/qf-cover` form.
 - If this text still contains a literal dollar-sign `ARGUMENTS` placeholder, it means the text the user typed after the skill name (empty if none).
 
@@ -39,11 +39,7 @@ Stop here — do not proceed without the state file.
 ```
 Where `cwd` = `<project-root>` for `(root)`, or `<project-root>/<package-path>` for named packages.
 
-**Filter via `$ARGUMENTS`** (tie-breaker: any value containing `/` is a package path; anything else is a slug):
-- `$ARGUMENTS` contains `/` → keep only items whose `package` starts with that prefix.
-- `$ARGUMENTS` is a single word without `/` → keep only items whose `slug` matches.
-- `$ARGUMENTS` contains both a `/`-containing token and a separate word (e.g., `packages/web jest`) → apply both: filter by package path AND by slug.
-- `$ARGUMENTS` is empty → no filtering; process the full queue.
+**Filter via `$ARGUMENTS`**: read `<qualflare-root>/skills/qf-init/references/arguments.md` and apply its rules, in order, to this queue (for example `jest`, `packages/web` or `packages/web jest`).
 
 **Locate results:** For each queue item, check whether its result path from the last `/qf-run` exists. `<R>` is `<project-root>/.qualflare/results/<package-dir>`, where `<package-dir>` is `root` for `(root)` or the package path verbatim (e.g., `packages/web`). These paths and formats must match `/qf-run` Step 2:
 

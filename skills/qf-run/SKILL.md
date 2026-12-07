@@ -15,7 +15,7 @@ Resolve these once, before Step 1, and use the absolute values everywhere below.
 
 - **Qualflare context:** the line starting `Qualflare context:` that this session's Qualflare integration provides. Its JSON has `project_root`, `qualflare_root`, `instructions_file` and `invoke`.
 - `<project-root>`: `project_root` from the context. Without a context line: the nearest directory, from the current working directory up to the top of its Git worktree, that contains `.qualflare/test-state.md`; otherwise the current working directory.
-- `<qualflare-root>`: `qualflare_root` from the context. Without a context line: the directory two levels above this `SKILL.md` after resolving symlinks (`realpath`). Your host may show this skill's symlink path or its target; both resolve to the same install.
+- `<qualflare-root>`: `qualflare_root` from the context. Without a context line: the directory that contains `skills/` (from the folder holding this `SKILL.md`, go up two levels, `../..`, after resolving symlinks with `realpath`). Your host may show this skill's symlink path or its target; both resolve to the same install.
 - Skills below are written as `/` plus the full skill name, e.g. `/qf-cover`. When telling the user how to run one, take the context's `invoke` pattern and replace `<name>` with the full skill name: `$qualflare:<name>` becomes `$qualflare:qf-cover`, `@<name>` becomes `@qf-cover`, `/skill:<name>` becomes `/skill:qf-cover`. If the pattern starts with `@`, tell them to pick the skill from the `@` list (typing the name alone does not load it), e.g. "pick @qf-cover from the @ list". Without a context line, keep the `/qf-cover` form.
 - If this text still contains a literal dollar-sign `ARGUMENTS` placeholder, it means the text the user typed after the skill name (empty if none).
 
@@ -43,8 +43,8 @@ Where `cwd` = `<project-root>` for `(root)`, or `<project-root>/<package-path>` 
 **Interpret `$ARGUMENTS`** — check these rules in order and use the first that matches:
 
 1. `$ARGUMENTS` is empty → no filtering; run the full queue.
-2. The first token is **exactly** a slug in the `Slug` column of `## Frameworks in use` → slug filter: keep only items whose `slug` matches. Check this **before** any path matching: in a standard Cypress project `cypress` is also the `./cypress` directory, and `/qf-run cypress` means "run Cypress", not "upload that directory".
-3. The first token is a package path, or a prefix of one, from `## Packages` → package filter: keep only queue items whose `package` starts with it. If a second token is present, it is a slug: also keep only items whose `slug` matches.
+2. The first token is **exactly** a slug in the `Slug` column of `## Frameworks in use` → slug filter: keep only items whose `slug` matches (rule 2 of `<qualflare-root>/skills/qf-init/references/arguments.md`). Check this **before** any path matching: in a standard Cypress project `cypress` is also the `./cypress` directory, and `/qf-run cypress` means "run Cypress", not "upload that directory".
+3. The first token is a package path, or a prefix of one, from `## Packages` (including `(root)` and one-segment paths) → package filter: keep only queue items whose `package` starts with it. If a second token is present, it is a slug: also keep only items whose `slug` matches (rule 3 of `<qualflare-root>/skills/qf-init/references/arguments.md`).
 4. The first token is clearly a report → **report-upload mode**. Go to "Report-upload mode" below and skip Step 2. A token is clearly a report when it is (paths relative to `<project-root>` or absolute; check with Read or Glob):
    - an existing **file**, or
    - a **glob** that matches at least one file, or

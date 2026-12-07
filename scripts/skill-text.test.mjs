@@ -392,3 +392,95 @@ test('qf-init pre-approves git rev-parse --show-toplevel only after its body run
   assert.ok(body.includes('git rev-parse --show-toplevel'), 'the body runs it');
   assert.deepEqual(violations(checkSkillPermissions, ['permission-unused', 'permission-wildcard'], ['qf-init']), []);
 });
+
+/** The text of a file under skills/qf-init/references/. */
+function reference(name) {
+  return readFileSync(join(REPO, 'skills', 'qf-init', 'references', name), 'utf8');
+}
+
+/** The text from `start` up to the next line that starts `end` (exclusive). */
+function section(text, start, end) {
+  const from = text.indexOf(start);
+  assert.ok(from >= 0, `"${start}" is in the text`);
+  const to = text.indexOf(end, from + start.length);
+  return text.slice(from, to < 0 ? text.length : to);
+}
+
+test('qf-cover says Conditions 1-4 everywhere', () => {
+  const text = skill('qf-cover');
+  assert.doesNotMatch(text, /Conditions 1[–-]3/);
+  for (const start of ['**If `$ARGUMENTS` is non-empty**', '1. **Scan for source files.**', '**Package attribution:**', '**`allMode` source collection:**']) {
+    const para = text.slice(text.indexOf(start), text.indexOf('\n', text.indexOf(start)));
+    assert.match(para, /Conditions 1[–-]4/, para);
+  }
+});
+
+test('qf-cover Condition 2 lists every test-file family hooks/classify.mjs knows', () => {
+  const cond = section(skill('qf-cover'), '**Condition 2', '**Condition 3');
+  for (const s of ['`Test.java`', '`Tests.java`', '`Test.kt`', '`Tests.kt`', '`src/test/`']) assert.ok(cond.includes(s), s);
+  assert.match(cond, /`\.rs`[^\n]*`tests\/`|`tests\/`[^\n]*`\.rs`/, 'a .rs file under tests/');
+  // hooks/classify.mjs /\.cy\.[mc]?[jt]sx?$/ accepts eight extensions.
+  for (const ext of ['js', 'jsx', 'ts', 'tsx', 'mjs', 'cjs', 'mts', 'cts']) assert.ok(cond.includes(`*.cy.${ext}`), `*.cy.${ext}`);
+});
+
+test('qf-cover framework bullet for pytest is named python', () => {
+  const text = skill('qf-cover');
+  assert.ok(text.includes('- **`python`** ('), 'a python bullet');
+  assert.ok(!text.includes('- **`pytest`**'), 'no pytest bullet');
+});
+
+test('qf-init defines Top-level paths as directories', () => {
+  const text = skill('qf-init');
+  const def = text.slice(text.indexOf('**`Top-level paths`**'));
+  assert.ok(text.includes('**`Top-level paths`**'), 'qf-init defines the column');
+  const para = def.slice(0, def.indexOf('\n'));
+  assert.ok(para.includes('directories relative to `<project-root>`'), para);
+  assert.ok(para.includes('`src`') && para.includes('`packages/web/src`'), para);
+  // The example rows hold directories, not globs.
+  const rows = text.split('\n').filter((l) => /^\| (?:\(root\)|packages\/[a-z]+) \| [a-z-]+ \| /.test(l));
+  assert.ok(rows.length >= 3, 'the example Frameworks in use rows');
+  for (const r of rows) {
+    const last = r.split('|').at(-2).trim();
+    assert.ok(!/[*?[{]/.test(last), `${r}: "${last}" is a directory list`);
+  }
+  // The detector brief asks for directories too.
+  assert.match(text, /top-level test directories \(directories only, no globs; relative to `<project-root>`/);
+});
+
+test('qf-doctor, qf-update and qf-cover join the scope directory with the slug glob', () => {
+  // qf-state scopes its live count the same way (AI-052 names it).
+  for (const name of ['qf-doctor', 'qf-update', 'qf-cover', 'qf-state']) {
+    const text = skill(name);
+    assert.ok(text.includes('`<dir>/<glob>`'), `${name} joins as <dir>/<glob>`);
+    assert.ok(text.includes('the directory part before the first segment containing `*`'), `${name} reads a legacy glob cell`);
+  }
+});
+
+test('qf-fix and qf-update point at references/arguments.md', () => {
+  for (const name of ['qf-fix', 'qf-update']) {
+    const text = skill(name);
+    assert.ok(text.includes('`<qualflare-root>/skills/qf-init/references/arguments.md`'), name);
+    assert.ok(!text.includes('tie-breaker'), `${name} has no tie-breaker of its own`);
+  }
+  // qf-run's slug and package rules cite the same file and keep report upload.
+  const run = section(skill('qf-run'), '**Interpret `$ARGUMENTS`**', 'If the filtered queue is empty');
+  for (const n of ['2', '3']) {
+    const rule = run.split('\n').find((l) => l.startsWith(`${n}. `));
+    assert.ok(rule.includes('references/arguments.md'), rule);
+  }
+  assert.ok(run.includes('report-upload mode'), 'qf-run keeps report upload');
+});
+
+test('arguments.md checks the slug column before package paths', () => {
+  const text = reference('arguments.md');
+  const rules = [...text.matchAll(/^(\d+)\. (.*)$/gm)].map((m) => ({ n: Number(m[1]), text: m[2] }));
+  assert.deepEqual(rules.map((r) => r.n), [1, 2, 3, 4]);
+  assert.match(rules[0].text, /empty/i);
+  assert.match(rules[1].text, /exactly equals a `Slug` in `## Frameworks in use`/);
+  assert.match(rules[2].text, /`## Packages`/);
+  assert.match(rules[2].text, /`\(root\)`/);
+  assert.match(rules[2].text, /second token/);
+  assert.match(rules[3].text, /no match/i);
+  assert.match(rules[3].text, /slugs/);
+  assert.match(rules[3].text, /paths/);
+});

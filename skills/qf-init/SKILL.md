@@ -14,7 +14,7 @@ Resolve these once, before Step 1, and use the absolute values everywhere below.
 
 - **Qualflare context:** the line starting `Qualflare context:` that this session's Qualflare integration provides. Its JSON has `project_root`, `qualflare_root`, `instructions_file` and `invoke`.
 - `<project-root>`: `project_root` from the context. Without a context line: the nearest directory, from the current working directory up to the top of its Git worktree, that contains `.qualflare/test-state.md`; otherwise the current working directory.
-- `<qualflare-root>`: `qualflare_root` from the context. Without a context line: the directory two levels above this `SKILL.md` after resolving symlinks (`realpath`). Your host may show this skill's symlink path or its target; both resolve to the same install.
+- `<qualflare-root>`: `qualflare_root` from the context. Without a context line: the directory that contains `skills/` (from the folder holding this `SKILL.md`, go up two levels, `../..`, after resolving symlinks with `realpath`). Your host may show this skill's symlink path or its target; both resolve to the same install.
 - Skills below are written as `/` plus the full skill name, e.g. `/qf-cover`. When telling the user how to run one, take the context's `invoke` pattern and replace `<name>` with the full skill name: `$qualflare:<name>` becomes `$qualflare:qf-cover`, `@<name>` becomes `@qf-cover`, `/skill:<name>` becomes `/skill:qf-cover`. If the pattern starts with `@`, tell them to pick the skill from the `@` list (typing the name alone does not load it), e.g. "pick @qf-cover from the @ list". Without a context line, keep the `/qf-cover` form.
 - If this text still contains a literal dollar-sign `ARGUMENTS` placeholder, it means the text the user typed after the skill name (empty if none).
 
@@ -98,13 +98,13 @@ Use this brief verbatim for each subagent — substitute `<PACKAGE_DIR>` and `<q
 >
 > **Framework slugs:** You MUST map every framework you detect to exactly one of the canonical slugs listed in the file at: `<qualflare-root>/skills/qf-init/references/framework-slugs.md`. Read that file first. Use ONLY slugs from that list. **Exception — Vitest:** report a Vitest package under `jest`, never `vitest` (the reference lists `vitest` only because the CLI accepts it; /qf-run, /qf-fix and /qf-doctor handle Vitest through the `jest` row).
 >
-> **Glob test files:** For each detected framework, use the `Glob` tool with the glob patterns from the reference file to estimate the test file count; for a slug whose glob cell is `*(skip counting)*`, do not Glob — report its count as `—`. Report: slug, estimated test count, top-level test directories (paths relative to `<project-root>`, not `<PACKAGE_DIR>`).
+> **Glob test files:** For each detected framework, use the `Glob` tool with the glob patterns from the reference file to estimate the test file count; for a slug whose glob cell is `*(skip counting)*`, do not Glob — report its count as `—`. Report: slug, estimated test count, top-level test directories (directories only, no globs; relative to `<project-root>`, not `<PACKAGE_DIR>`; `.` for `<project-root>` itself).
 >
 > **Suggestions:** If you see strong indicators for a framework the project doesn't currently use (e.g., React SPA with no E2E framework), note it as a suggestion.
 >
 > **Return a structured report with these sections:**
 > 1. Languages detected (list)
-> 2. Frameworks in use: table of slug | file count | top-level paths (relative to project root)
+> 2. Frameworks in use: table of slug | file count | top-level test directories (relative to project root, no globs)
 > 3. Frameworks suggested (not yet installed): list of slug + reason
 > 4. Naming conventions observed (e.g., `*.test.ts`, `*_test.go`)
 > 5. Coverage threshold (from `jest.config.*`, `pyproject.toml`, etc. — or 'none detected')"
@@ -227,6 +227,8 @@ The identifier must match `^[a-z0-9][a-z0-9_-]{0,62}$`. Examples: a package call
 <user-notes>
 ```
 
+**`Top-level paths`** is a comma-separated list of the directories that hold the row's tests, as directories relative to `<project-root>` with no glob characters (for example `src`, `packages/web/src`; `.` for `<project-root>` itself). Commands that count test files join each directory `<dir>` with each of the slug's globs `<glob>` from `framework-slugs.md` as `<dir>/<glob>`.
+
 **Single-package example:**
 ```markdown
 ## Packages
@@ -237,7 +239,7 @@ The identifier must match `^[a-z0-9][a-z0-9_-]{0,62}$`. Examples: a package call
 ## Frameworks in use
 | Package | Slug | Language | File count | Top-level paths |
 |---------|------|----------|------------|-----------------|
-| (root) | jest | TypeScript | 42 | src/**/*.test.ts |
+| (root) | jest | TypeScript | 42 | src |
 ```
 
 **Monorepo example:**
@@ -251,8 +253,8 @@ The identifier must match `^[a-z0-9][a-z0-9_-]{0,62}$`. Examples: a package call
 ## Frameworks in use
 | Package | Slug | Language | File count | Top-level paths |
 |---------|------|----------|------------|-----------------|
-| packages/web | jest | TypeScript | 42 | packages/web/src/**/*.test.ts |
-| packages/api | golang | Go | 15 | packages/api/**/*_test.go |
+| packages/web | jest | TypeScript | 42 | packages/web/src |
+| packages/api | golang | Go | 15 | packages/api |
 ```
 
 **Ignore raw results.** `.qualflare/results/` holds raw test-runner output, which can contain captured stdout, so keep it out of Git. The target is `<project-root>/.gitignore` and the block is:

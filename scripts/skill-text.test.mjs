@@ -85,3 +85,136 @@ test('qf-cover, qf-state and qf-update pass the permission lints', () => {
   const ids = ['permission-wildcard', 'permission-unused', 'npx-install'];
   assert.deepEqual(violations(checkSkillPermissions, ids, ['qf-cover', 'qf-state', 'qf-update']), []);
 });
+
+// --- The qf CLI contract (D9, AI-045 to AI-048) ---------------------------
+
+// collect's stderr for one report file with no tests. Copied from qualflare-cli
+// cmd/collect_summary_test.go, const noTestsError (PR #38 at 5cc82b4; unchanged
+// at d8969d4), the CLI's own pinned expectation.
+const NO_TESTS_ERROR = 'Error: no tests found in 1 file(s) (0 tests); nothing was uploaded. Pass --allow-empty if an empty report is expected';
+
+const QF_TOKEN_DESCRIPTION = 'an environment variable that every `qf` command uses directly and never saves';
+const QF_LOGIN_UNDER_QF_TOKEN = 'When `QF_TOKEN` is set, `qf login` does nothing (the CLI says so on stderr) because every `qf` command already uses the token directly and saves nothing; skip the login instruction and run `/qf-doctor` to check the token works.';
+
+/** The table row of `text` whose first cell starts with `first` (e.g. "`7`"). */
+function row(text, first) {
+  const rows = text.split('\n').filter((l) => l.startsWith(`| ${first}`));
+  assert.equal(rows.length, 1, `exactly one row starts with ${first}: ${rows.join('\n')}`);
+  return rows[0];
+}
+
+/** qf-run's upload exit-code table. */
+function runExitRow(first) {
+  const text = skill('qf-run');
+  const table = text.slice(text.indexOf('**Classify each upload by the exit code'), text.indexOf('**Diagnosis discipline'));
+  return row(table, first);
+}
+
+/** qf-doctor's sign-in probe table. */
+function doctorProbeRow(first) {
+  const text = skill('qf-doctor');
+  const start = text.indexOf('overview --days 7');
+  assert.ok(start >= 0, 'qf-doctor runs overview --days 7');
+  return row(text.slice(start, text.indexOf('## Step 2b')), first);
+}
+
+test('qf-run exit 7 does not retry automatically', () => {
+  const r = runExitRow('`7`');
+  assert.ok(r.includes('Network error, timeout, 429 or 5xx'), r);
+  assert.ok(r.includes('The upload may have been recorded. Record the failure with the stderr verbatim, tell the user to check the project\'s launches before running `/qf-run` again, and do not retry automatically.'), r);
+  assert.ok(!skill('qf-run').includes('Retry the same upload once'));
+});
+
+test('qf-run relays warning lines from exit-0 uploads', () => {
+  const text = skill('qf-run');
+  assert.ok(text.includes('After each upload that exited 0, copy any stderr line starting `warning: ` or `storage is full` into the summary under `Warnings:`; never print `Uploaded to Qualflare` without them.'));
+  const summary = text.slice(text.indexOf('## Step 4'));
+  assert.ok(summary.includes('Warnings:'), 'the summary shows a Warnings: block');
+});
+
+test('qf-run diagnosis allows QF_API_URL only when the CLI names it', () => {
+  const text = skill('qf-run');
+  const block = text.slice(text.indexOf('**Diagnosis discipline'), text.indexOf('## Step 4'));
+  assert.ok(block.includes('`QF_API_URL` only when the CLI\'s own stderr names it'), block);
+  assert.ok(block.includes('quote the CLI\'s own remediation text'), block);
+  assert.ok(block.includes(QF_TOKEN_DESCRIPTION), block);
+  assert.ok(!block.includes('The auth store contains only'));
+  assert.ok(!block.includes('The API endpoint is hardcoded'));
+});
+
+test('qf-doctor probes each identifier with overview --days 7 and classifies 3 4 5 7', () => {
+  const text = skill('qf-doctor');
+  assert.match(text, /```bash\nqf \$\{identifier\} overview --days 7\n```/);
+  const expect = {
+    '`0`': ['`ok`', '`signed in and reading works`'],
+    '`3`': ['`error`', '`sign-in rejected, ended or issuer mismatch`', '`qf login ${identifier}`', 'own terminal'],
+    '`4`': ['`warn`', '`no access to this project`'],
+    '`5`': ['`warn`', '`project not found for this identifier`'],
+    '`7`': ['`warn`', '`could not reach Qualflare (network or timeout); try again`'],
+    '`1`, stderr contains `no identifier`': ['`warn`', '`not configured`'],
+  };
+  for (const [first, parts] of Object.entries(expect)) {
+    const r = doctorProbeRow(first);
+    for (const p of parts) assert.ok(r.includes(p), `${r} has ${p}`);
+  }
+});
+
+test('qf-doctor, qf-state and qf-init say saved locally for the identifier list', () => {
+  const doctor = skill('qf-doctor');
+  assert.ok(doctor.includes('label `Auth (${identifier})`, detail `saved locally`'), 'qf-doctor list check');
+  assert.ok(!doctor.includes('detail `configured`'));
+  for (const name of ['qf-state', 'qf-init']) {
+    const text = skill(name);
+    assert.ok(text.includes('saved locally'), name);
+    assert.ok(text.includes('run `/qf-doctor` to check the sign-in'), name);
+  }
+  assert.ok(!skill('qf-state').includes('identifiers configured ✅'));
+  assert.ok(!skill('qf-init').includes('All project identifiers are already authenticated.'));
+});
+
+test('qf-doctor describes QF_TOKEN as used by every command and never saved', () => {
+  const text = skill('qf-doctor');
+  assert.ok(text.includes(QF_TOKEN_DESCRIPTION));
+  assert.ok(!text.includes('read only by `qf login`'));
+});
+
+test('qf-run reports a zero-test report as no tests ran and quotes the CLI text', () => {
+  const r = runExitRow('`1` and stderr has `no tests found`');
+  assert.ok(r.includes(NO_TESTS_ERROR), r);
+  assert.ok(r.includes('Quote the CLI line verbatim'), r);
+  assert.ok(r.includes('no tests ran; the report at `<path>` has zero test results, so nothing was uploaded'), r);
+  assert.ok(r.includes('check the report path and the runner\'s reporter settings'), r);
+  assert.ok(r.includes('treat it as a run problem, not a CLI fault'), r);
+});
+
+test('qf-run has exact rows for exit 1, 4 and 5', () => {
+  const one = runExitRow('`1` (any other stderr)');
+  assert.ok(one.includes('The CLI rejected the arguments or the report (not a network problem). Quote stderr verbatim and fix the command or report path; do not retry unchanged.'), one);
+  assert.ok(one.includes('If stderr contains `no identifier`, say the identifier is not configured and send the user to `/qf-init`.'), one);
+  const four = runExitRow('`4`');
+  assert.ok(four.includes('No access to this project. Quote the CLI\'s hint; the user must get access or use another identifier. Do not retry.'), four);
+  const five = runExitRow('`5`');
+  assert.ok(five.includes('Project not found for this identifier. Quote the CLI\'s hint and ask the user to check the identifier in `.qualflare/test-state.md`. Do not retry.'), five);
+  const three = runExitRow('`3`');
+  assert.ok(three.includes('issuer') && three.includes('`QF_TOKEN`'), three);
+  assert.ok(three.includes('quote the CLI\'s own hint'), three);
+});
+
+test('qf-run mentions --allow-empty only when the user asks', () => {
+  for (const line of skill('qf-run').split('\n')) {
+    if (!line.replaceAll(NO_TESTS_ERROR, '').includes('--allow-empty')) continue;
+    assert.match(line, /only when the user asks|unless the user asked/, line);
+  }
+  assert.ok(skill('qf-run').includes('Do not pass `--allow-empty` unless the user asked.'));
+});
+
+test('qf-doctor reports an unlisted exit code as error with stderr quoted', () => {
+  const r = doctorProbeRow('Any other exit code');
+  assert.ok(r.includes('`error`') && r.includes('stderr, quoted verbatim') && r.includes('never guessed'), r);
+  const other1 = doctorProbeRow('`1`, any other stderr');
+  assert.ok(other1.includes('`error`') && other1.includes('stderr, quoted verbatim'), other1);
+});
+
+test('qf-doctor and qf-init explain qf login under QF_TOKEN', () => {
+  for (const name of ['qf-doctor', 'qf-init']) assert.ok(skill(name).includes(QF_LOGIN_UNDER_QF_TOKEN), name);
+});

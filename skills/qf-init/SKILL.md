@@ -269,7 +269,7 @@ Capture the set of identifiers that are already saved. Two output shapes to hand
 
 Build `missing` = the list of `Identifier` values from `## Packages` that are **not** present in the saved set.
 
-If `missing` is empty: print `✅  All project identifiers are already authenticated.` and proceed to Step 7.
+If `missing` is empty: print `✅  All project identifiers are saved locally.`, tell the user to run `/qf-doctor` to check the sign-ins work (a saved identifier does not prove its sign-in still works), and proceed to Step 7.
 
 **Never ask for, accept, or handle the token yourself.** A Qualflare token is a project write credential: anything typed into this chat is sent to the model and kept in the session transcript, and a token passed as a command-line argument is visible in the process list and shell history. The user signs in with `qf login <identifier>`, which opens their browser to approve the CLI for a project (no token to copy), or reads a token at a hidden terminal prompt on older CLIs. If the user pastes a token or a sign-in code into the chat anyway, do not use it or repeat it; tell them to revoke it in Qualflare (it is now in the transcript; browser sign-ins are listed under Project Settings › Access Tokens › Connected apps), and sign in again with `qf login` as below.
 
@@ -289,10 +289,12 @@ Print, once, for all identifiers in `missing`:
    Reply `done` when finished, or `skip` to authenticate later.
 ```
 
-Emit one `qf login <identifier>` line per missing identifier. Then **stop and wait for the user's next message.** Do not run `qf login` yourself: it needs an interactive terminal and a browser, and the Bash tool provides neither.
+When `QF_TOKEN` is set, `qf login` does nothing (the CLI says so on stderr) because every `qf` command already uses the token directly and saves nothing; skip the login instruction and run `/qf-doctor` to check the token works.
+
+Otherwise emit one `qf login <identifier>` line per missing identifier. Then **stop and wait for the user's next message.** Do not run `qf login` yourself: it needs an interactive terminal and a browser, and the Bash tool provides neither.
 
 - If the user replies `skip` (case-insensitive): print `⏭  Skipped authentication — run \`qf login <identifier>\` in your terminal before running \`/qf-run\`.` and proceed to Step 7.
-- Otherwise re-run `qf projects` and rebuild `missing`. For each identifier that is now saved, print `✅  Saved credentials for <identifier>.` For each identifier still missing, print `⚠️  Identifier \`<id>\` still not saved — run \`qf login <id>\` in your terminal before using \`/qf-run\`.` Then proceed to Step 7 (do not loop).
+- Otherwise re-run `qf projects` and rebuild `missing`. For each identifier that is now saved, print `✅  <identifier> saved locally.` For each identifier still missing, print `⚠️  Identifier \`<id>\` still not saved — run \`qf login <id>\` in your terminal before using \`/qf-run\`.` Then proceed to Step 7 (do not loop).
 
 ---
 
@@ -370,14 +372,14 @@ At the start of every session, read `.qualflare/test-state.md` silently before r
 
 ## Step 9 — Outro
 
-Run `qf projects` to list the locally configured CLI identifiers. Two cases to handle:
+Run `qf projects` to list the CLI identifiers saved locally. Two cases to handle:
 
 - **Output is the CLI's hint**, which starts `No projects configured` → treat as zero configured.
 - **Output is one identifier per line** → parse into a set.
 
 Cross-reference the identifiers in the `## Packages` table against this set. Build a list of `Identifier` values that are missing locally.
 
-Print the following summary. Include the `⚠️  Authenticate` block **only** when one or more identifiers are still not configured after Step 6 (i.e., were skipped, not yet registered, or the CLI wasn't found):
+Print the following summary. Include the `⚠️  Authenticate` block **only** when one or more identifiers are still not saved locally after Step 6 (i.e., were skipped, not yet registered, or the CLI wasn't found):
 
 ```
 ✅ Qualflare initialized!
@@ -391,13 +393,14 @@ Next steps:
   /qf-cover   — generate tests for changed code
   /qf-run     — run tests and upload to Qualflare
   /qf-update  — refresh file counts after adding tests
+  /qf-doctor  — check the saved sign-ins work
   ⚠️  Still need to authenticate before running /qf-run — in your own terminal:
       qf login <identifier-1>
       qf login <identifier-2>
       Each opens your browser to sign in and approve (add --no-browser over SSH).
 ```
 
-Emit one `qf login <identifier>` line per identifier that is still missing from `qf projects`. Omit the entire `⚠️  Authenticate` block if every identifier in `## Packages` is configured.
+Emit one `qf login <identifier>` line per identifier that is still missing from `qf projects`. Omit the entire `⚠️  Authenticate` block if every identifier in `## Packages` is saved locally.
 
 If `qf` itself is not on PATH (the command exits 127 / not found), still print the summary and append:
 

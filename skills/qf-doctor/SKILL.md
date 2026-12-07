@@ -59,14 +59,35 @@ Two output shapes to handle:
 - The CLI's hint `No projects configured. Run 'qf login <identifier>' to sign in.` (older CLIs word the rest of the line differently, so match the prefix `No projects configured`, not the whole line) → treat as zero configured.
 - One identifier per line → parse into a set.
 
-Cross-reference each `Identifier` from `## Packages` against the configured set. Emit one result entry per package:
+Cross-reference each `Identifier` from `## Packages` against the configured set. A listed identifier only proves a sign-in is saved on this machine, not that it still works. Emit one result entry per package:
 
-- **Identifier present in `qf projects`:** status `ok` — label `Auth (${identifier})`, detail `configured`.
-- **Identifier absent:** status `warn` — label `Auth (${identifier})`, detail `not configured`, fix `qf login ${identifier}` — run it in your own terminal; it opens the browser to sign in and approve (add `--no-browser` on an SSH or remote machine). Never run login yourself and never solicit a token or code in the chat. Tokens are only for CI (`QF_TOKEN`; create one under Project Settings › Access Tokens in the app).
+- **Identifier present in `qf projects`:** status `ok` — label `Auth (${identifier})`, detail `saved locally`.
+- **Identifier absent:** status `warn` — label `Auth (${identifier})`, detail `not saved locally`, fix `qf login ${identifier}` (or `qf login ${identifier} --no-browser` on an SSH or remote machine) — run it in your own terminal; it opens the browser to sign in and approve. Never run login yourself and never solicit a token or code in the chat. Tokens are only for CI (`QF_TOKEN`; create one under Project Settings › Access Tokens in the app).
 
-For single-package projects, omit the `(${identifier})` suffix from the label and use just `Auth`.
+When `QF_TOKEN` is set, `qf login` does nothing (the CLI says so on stderr) because every `qf` command already uses the token directly and saves nothing; skip the login instruction and run `/qf-doctor` to check the token works.
 
-Sign-ins live in `~/.config/qualflare/config.toml` (or platform equivalent) after `qf login`. Project commands use the saved sign-in; `QF_TOKEN` is read only by `qf login`.
+Then check that each identifier's sign-in works with one cheap authenticated read:
+
+```bash
+qf ${identifier} overview --days 7
+```
+
+Ignore stdout (the overview data); classify by the exit code alone and emit one more entry per identifier, label `Sign-in (${identifier})`:
+
+| Exit code | Status | Detail | Fix |
+|-----------|--------|--------|-----|
+| `0` | `ok` | `signed in and reading works` | — |
+| `3` | `error` | `sign-in rejected, ended or issuer mismatch` | `qf login ${identifier}`, run in your own terminal |
+| `4` | `warn` | `no access to this project` | get access to the project, or use another identifier |
+| `5` | `warn` | `project not found for this identifier` | check the identifier in `.qualflare/test-state.md` |
+| `7` | `warn` | `could not reach Qualflare (network or timeout); try again` | — |
+| `1`, stderr contains `no identifier` | `warn` | `not configured` | `qf login ${identifier}`, run in your own terminal |
+| `1`, any other stderr | `error` | the stderr, quoted verbatim | — |
+| Any other exit code | `error` | the stderr, quoted verbatim (never guessed) | — |
+
+For single-package projects, omit the `(${identifier})` suffix from both labels and use just `Auth` and `Sign-in`.
+
+Sign-ins live in `~/.config/qualflare/config.toml` (or platform equivalent) after `qf login`. `QF_TOKEN` is an environment variable that every `qf` command uses directly and never saves; when it is set, it wins over a saved sign-in.
 
 **If `QF_API_KEY` is set in the environment:**
 
@@ -193,8 +214,10 @@ Qualflare Doctor  ·  <project-name>
 
 Setup
   CLI                ✅  qf 1.2.3
-  Auth (acme-web)    ✅  configured
-  Auth (acme-api)    ⚠️  not configured
+  Auth (acme-web)    ✅  saved locally
+  Sign-in (acme-web) ✅  signed in and reading works
+  Auth (acme-api)    ⚠️  not saved locally
+  Sign-in (acme-api) ⚠️  not configured
   Slug sync          ✅  all 27 slugs match
   Config             ✅  stop hook enabled
   State file age     ⚠️  34 day(s) old — getting stale

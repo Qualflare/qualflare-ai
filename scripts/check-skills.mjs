@@ -358,6 +358,33 @@ export function checkStderrKeywordClassification({ files }) {
   return out;
 }
 
+// Claims about the qf CLI that are no longer true (AI-045, D9): QF_API_URL
+// overrides the endpoint, every command reads QF_TOKEN, and the store holds more
+// than a token. A skill that repeats them withholds the CLI's own fix.
+export const STALE_CLI_CLAIMS = [
+  'not user-configurable',
+  'hardcoded in the CLI',
+  'read only by `qf login`',
+  'contains only `{schema_version',
+];
+
+export function checkStaleCliClaims({ files }) {
+  const out = [];
+  for (const f of files) {
+    for (const claim of STALE_CLI_CLAIMS) {
+      for (let i = f.text.indexOf(claim); i >= 0; i = f.text.indexOf(claim, i + 1)) {
+        out.push({
+          check: 'stale-cli-claims',
+          file: f.rel,
+          line: lineOf(f.text, i),
+          message: `"${claim}" is no longer true of the qf CLI (QF_API_URL sets the endpoint, every command uses QF_TOKEN, the store holds more than a token); quote the CLI's own stderr instead`,
+        });
+      }
+    }
+  }
+  return out;
+}
+
 // `qf <identifier> validate` only exists for a saved identifier; the flat
 // `qf validate` parses locally and needs no login.
 export function checkIdentifierScopedValidate({ files }) {
@@ -752,6 +779,7 @@ export const CHECKS = [
   checkUnsupportedRunnerFlags,
   checkHardcodedEnvironment,
   checkStderrKeywordClassification,
+  checkStaleCliClaims,
   checkIdentifierScopedValidate,
   checkCpGlobOntoFile,
   checkArgumentModes,

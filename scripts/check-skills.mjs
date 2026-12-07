@@ -786,6 +786,7 @@ export function permissionProblem(p) {
   if (words.length === 1 && !SINGLE_WORD_PREFIXES.includes(words[0])) {
     return `pre-approves every \`${words[0]}\` command; ${exact}. A one-word prefix passes only for ${SINGLE_WORD_PREFIXES.map((w) => `\`${w}\``).join(', ')}`;
   }
+  if (words.at(-1) === 'rm') return `pre-approves a delete; ${exact}`;
   const runner = ENV_RUNNERS.find((r) => endsWith(words, r)) ?? (FORBIDDEN_WILDCARD.includes(words.at(-1)) ? words.at(-1) : null);
   if (runner) return `ends at \`${runner}\`, which runs whatever follows it; name the program after it (\`Bash(npx --no-install jest *)\`, not \`Bash(npx --no-install *)\`)`;
   return null;

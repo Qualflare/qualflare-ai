@@ -6,7 +6,7 @@ description: >
   and upload", or explicitly invokes this skill after writing tests. Also
   uploads an existing report file: /qf-run <report-path> [slug].
 argument-hint: "[framework-slug | package/path | report-path [slug]]"
-allowed-tools: Read Glob Bash(qf:*) Bash(mkdir -p *) Bash(git rev-parse --short HEAD) Bash(npx --no-install jest *) Bash(npx --no-install vitest run *) Bash(npx --no-install mocha *) Bash(pytest *) Bash(go test *) Bash(PLAYWRIGHT_JSON_OUTPUT_FILE=* npx --no-install playwright test *) Bash(npx --no-install cypress run *) Bash(bundle exec rspec *) Bash(./vendor/bin/phpunit *) Bash(npx --no-install cucumber-js *) Bash(bundle exec cucumber *) Bash(QUALFLARE_RESULTS_DIR=* npx --no-install wdio run *)
+allowed-tools: Read Glob Bash(qf:*) Bash(mkdir -p *) Bash(git rev-parse --short HEAD) Bash(git symbolic-ref --short -q HEAD) Bash(npx --no-install jest *) Bash(npx --no-install vitest run *) Bash(npx --no-install mocha *) Bash(pytest *) Bash(go test *) Bash(PLAYWRIGHT_JSON_OUTPUT_FILE=* npx --no-install playwright test *) Bash(npx --no-install cypress run *) Bash(bundle exec rspec *) Bash(./vendor/bin/phpunit *) Bash(npx --no-install cucumber-js *) Bash(bundle exec cucumber *) Bash(QUALFLARE_RESULTS_DIR=* npx --no-install wdio run *)
 ---
 
 ## Paths and arguments
@@ -62,7 +62,39 @@ Use this mode to upload a report that `/qf-run` has no runner command for (see "
 
 1. **Slug.** If a second token is present and it is a slug listed in `<qualflare-root>/skills/qf-init/references/framework-slugs.md`, use it. Otherwise run `qf validate "<report-path>"` — for a directory or glob, pass the matching files instead, because `qf validate` does not expand them itself. It parses locally, needs no login, and prints `valid (<slug>, N tests)` for each file it recognises and propose the detected slug to the user. Ask the user to confirm or correct the slug before uploading.
 2. **Identifier.** If `## Packages` has one row, use its identifier. Otherwise use the row whose `Path` is the longest prefix of the report's path relative to `<project-root>`. If none matches, list the identifiers from `## Packages` and ask the user which project the report belongs to.
-3. **Upload.** Build a one-item upload list `{ package, identifier, slug, resultPath: <report-path> }` and continue at Step 3. For a directory of JSON reports pass the directory itself (the CLI uploads every `*.json` directly inside it). For a directory of XML reports pass a quoted glob such as `"<dir>/*.xml"` (the CLI expands globs itself). In Step 4, print only the upload outcome for this report — there are no pass/fail counts from a run.
+3. **Upload.** Build a one-item upload list `{ package, identifier, slug, resultPath: <report-path> }`, run Step 1b for its identifier, and continue at Step 3. For a directory of JSON reports pass the directory itself (the CLI uploads every `*.json` directly inside it). For a directory of XML reports pass a quoted glob such as `"<dir>/*.xml"` (the CLI expands globs itself). In Step 4, print only the upload outcome for this report — there are no pass/fail counts from a run.
+
+---
+
+## Step 1b — Preflight
+
+Run this before any runner starts, so a missing CLI or sign-in shows up now and not after the whole suite. First verify the `qf` CLI is available:
+
+```bash
+qf version
+```
+
+If the command exits with code 127 (command not found) or is otherwise unavailable, tell the user:
+
+> "`qf` CLI not found. Download and install it from https://qualflare.com/docs/cli, then re-run `/qf-run`."
+
+Stop here — do not run tests or uploads without the CLI.
+
+Then collect the unique set of identifiers this run uploads to — the `Identifier` values from the `## Packages` table rows that have items in the work queue (in report-upload mode, the report's identifier) — and run:
+
+```bash
+qf projects
+```
+
+This prints one saved identifier per line. If any required identifier is **not** in the output, tell the user once, naming every such identifier:
+
+> "Credentials not found for project `<identifier>`. In your own terminal (not in this chat), run:
+> ```
+> qf login <identifier>
+> ```
+> It opens your browser to sign in and approve (add `--no-browser` on an SSH or remote machine). Do not paste a token or code here. Reply `continue` to run the tests anyway (uploads fail unless `QF_TOKEN` is set in the environment that started this session) or `stop`."
+
+Wait for the answer. On `stop`, stop here. On `continue`, go on to Step 2 (in report-upload mode, to Step 3) and classify each upload by its exit code as Step 3 says.
 
 ---
 
@@ -102,7 +134,7 @@ Every command writes the format the CLI parser for that upload slug reads (`qf v
 
 **Remove the previous result before every run.** Each row (and each note below) first deletes that framework's result file (`rm -f`) or result directory (`rm -rf`, then `mkdir -p`). A runner that crashes or hits a configuration error before writing anything would otherwise leave the last run's report in place, and it would upload as this commit's results.
 
-**cypress note:** the CLI's Cypress parser reads Mochawesome JSON. Check whether `mochawesome` is in the `cwd` package's `devDependencies`/`dependencies`. If it is not, tell the user: "Cypress results upload as Mochawesome JSON. Add it with `npm install --save-dev mochawesome` (or your package manager's equivalent), then re-run `/qf-run`." and skip this item. If it is:
+**cypress note:** the CLI's Cypress parser reads Mochawesome JSON. If `<project-root>` contains a comma, stop and tell the user that Cypress cannot write reports there (the reporter options are comma-separated). Check whether `mochawesome` is in the `cwd` package's `devDependencies`/`dependencies`. If it is not, tell the user: "Cypress results upload as Mochawesome JSON. Add it with `npm install --save-dev mochawesome` (or your package manager's equivalent), then re-run `/qf-run`." and skip this item. If it is:
 ```bash
 rm -rf "<R>/cypress" && mkdir -p "<R>/cypress"
 npx --no-install cypress run --reporter mochawesome --reporter-options "reportDir=<R>/cypress,reportFilename=[name],overwrite=false,html=false,json=true,quiet=true"
@@ -131,11 +163,11 @@ and upload the `<R>/appium` directory with `--format appium` (or the reporter's 
 **flutter note:** run from the directory holding `pubspec.yaml`. For the widget and unit suite:
 ```bash
 rm -f "<R>/flutter/flutter-results.json" "<R>/flutter/integration-results.json" && mkdir -p "<R>/flutter"
-flutter test --file-reporter json:<R>/flutter/flutter-results.json
+flutter test --file-reporter json:"<R>/flutter/flutter-results.json"
 ```
 and upload that file with `--format flutter` (requires qf 0.2.0+). Plain `test()` cases in the same run upload too. For `integration_test/`, run it only if `flutter devices --machine` lists a connected device or an already-running emulator/simulator; never boot a device yourself. If one is available:
 ```bash
-flutter test integration_test/ -d <id> --file-reporter json:<R>/flutter/integration-results.json
+flutter test integration_test/ -d <id> --file-reporter json:"<R>/flutter/integration-results.json"
 ```
 and upload it with `qf <identifier> collect "<R>/flutter/integration-results.json" --format flutter --platform <platform>` (plus `--branch` and `--commit` as in Step 3), where `<platform>` is `android` or `ios`, taken from that device's `targetPlatform` in the `flutter devices --machine` output (Flutter's output never names the device). If no device is available, skip the integration suite and say so. Reading `qualflare_flutter` data (labels, steps, screenshots) needs qf 0.3.0+.
 
@@ -187,42 +219,14 @@ A file from `core/target/surefire-reports/TEST-com.acme.FooTest.xml` lands as `<
 
 ## Step 3 — Upload results
 
-Before uploading, verify the `qf` CLI is available:
+Step 1b has already checked the CLI and the sign-ins. Before uploading, detect git metadata:
 
 ```bash
-qf version
+git symbolic-ref --short -q HEAD   # branch name
+git rev-parse --short HEAD         # short commit hash
 ```
 
-If the command exits with code 127 (command not found) or is otherwise unavailable, tell the user:
-
-> "`qf` CLI not found. Download and install it from https://qualflare.com/docs/cli, then re-run `/qf-run`."
-
-Stop here — do not attempt uploads without the CLI.
-
-**Auth pre-flight:** Before entering the upload loop, collect the unique set of identifiers needed by this run — the `Identifier` values from the `## Packages` table rows that have items in the work queue. Then run:
-
-```bash
-qf projects
-```
-
-This prints one saved identifier per line. For each required identifier that is **not** present in the output, tell the user:
-
-> "Credentials not found for project `<identifier>`. In your own terminal (not in this chat), run:
-> ```
-> qf login <identifier>
-> ```
-> It opens your browser to sign in and approve (add `--no-browser` on an SSH or remote machine). Then re-run `/qf-run`. Do not paste a token or code here."
-
-Stop here if any required identifier is missing.
-
-Before uploading, detect git metadata:
-
-```bash
-git rev-parse --abbrev-ref HEAD   # branch name
-git rev-parse --short HEAD        # short commit hash
-```
-
-If either git command fails (not a git repo, no commits), omit the corresponding flag.
+If `git symbolic-ref --short -q HEAD` exits non-zero (a detached HEAD, as in a CI checkout, a rebase in progress or `git checkout <sha>`, or not a git repo), omit `--branch`; never pass `HEAD` as the branch. If `git rev-parse --short HEAD` fails (not a git repo, no commits), omit `--commit`.
 
 For each result path produced in Step 2 (or the report from report-upload mode), upload via `qf <identifier> collect` using the **upload slug** from the Step 2 table:
 

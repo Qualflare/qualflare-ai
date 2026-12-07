@@ -545,3 +545,26 @@ test('stale CLI claims are flagged', () => {
   const current = '`QF_TOKEN` is an environment variable that every `qf` command uses directly and never saves.';
   assert.ok(!checksHit(plugin({ 'skills/a/SKILL.md': skill('a', current) })).includes('stale-cli-claims'));
 });
+
+test('an unquoted <R> in a command is flagged and a quoted one passes', () => {
+  for (const body of [
+    '```bash\nflutter test --file-reporter json:<R>/flutter/flutter-results.json\n```',
+    '```bash\n  flutter test integration_test/ -d <id> --file-reporter json:<R>/flutter/i.json\n```',
+    '```bash\nmkdir -p <R>/cypress\n```',
+    '| `x` | `tool --out=<R>/x.json` | `x` | `<R>/x.json` |',
+    '| `x` | `tool --out "a" --dir=<R>/x` | `x` | `<R>/x` |',
+  ]) {
+    assert.ok(hits(body, 'unquoted-result-path'), body);
+  }
+  for (const body of [
+    '```bash\nflutter test --file-reporter json:"<R>/flutter/flutter-results.json"\n```',
+    '```bash\nmkdir -p "<R>/cypress"\n```',
+    // Inside one double-quoted argument: an odd number of `"` precede the <R>.
+    '```bash\nnpx --no-install cypress run --reporter-options "reportDir=<R>/x,reportFilename=[name]"\n```',
+    '| `x` | `tool --out="<R>/x.json"` | `x` | `<R>/x.json` |',
+    // Prose and inline code outside fences and table rows are not commands.
+    'In this step, `<R>` stands for the results directory; run `tool json:<R>/x`.',
+  ]) {
+    assert.ok(!hits(body, 'unquoted-result-path'), body);
+  }
+});

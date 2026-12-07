@@ -36,6 +36,7 @@ qualflare-ai/
 ├── lib/                     # Host-neutral helpers shared by every adapter
 │   ├── context.mjs          # Builds the `Qualflare context: {json}` line per host
 │   ├── edits.mjs            # apply_patch / edit parsing; config.mjs reads .qualflare/config.json
+│   ├── trivial.mjs          # isTrivialChange: the one trivial-edit rule every adapter uses
 │   ├── frontmatter.mjs      # SKILL.md frontmatter parsing incl. `>`/`|` block scalars (OpenCode skill registration)
 │   ├── main.mjs             # isMain(): realpath-safe CLI entry guard for every script
 │   ├── install/             # Installer logic: Codex skills+hooks, OpenCode plugin link, ownership record (+ file sha256s)

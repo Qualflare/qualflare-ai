@@ -23,12 +23,14 @@ export function withContext(systemPrompt, line) {
   return MARKER.test(text) ? systemPrompt : text ? `${text}\n\n${line}` : line;
 }
 
-// omp 19.4.8 writes four hex digits; a longer tag is accepted too.
-const HEADER = /^\[(.+)#[0-9A-Fa-f]{4,}\]\s*$/;
+// omp 19.4.8 writes `[PATH#TAG]` with four hex digits (a longer tag is
+// accepted too) and also accepts a tagless `[PATH]`.
+const HEADER = /^\[(?:(.+)#[0-9A-Fa-f]{4,}|([^#\]]+))\]\s*$/;
 
 /**
  * Files an omp `edit` call touches, from its hashline patch: each file starts
- * with a `[PATH#TAG]` header. An edit is trivial under the shared rule
+ * with a header. omp 19.4.8 writes `[PATH#TAG]` and also accepts a tagless
+ * `[PATH]`. An edit is trivial under the shared rule
  * (lib/trivial.mjs) applied to its added lines, the old text being unknown,
  * and when it removes or renames nothing.
  * @param {string} input
@@ -41,7 +43,7 @@ export function editsFromPatch(input) {
   for (const line of input.split('\n')) {
     const h = HEADER.exec(line);
     if (h) {
-      cur = { path: h[1].trim(), added: [], structural: false };
+      cur = { path: (h[1] ?? h[2]).trim(), added: [], structural: false };
       files.push(cur);
     } else if (cur) {
       if (line.startsWith('+')) cur.added.push(line.slice(1));
@@ -76,7 +78,7 @@ function replaceTrivial(args) {
 
 /**
  * Files one omp `edit` call touches, in any edit mode: an `input` patch
- * (apply_patch, or hashline `[PATH#TAG]` sections), a `path`/`file_path`
+ * (apply_patch, or hashline `[PATH#TAG]` or `[PATH]` sections), a `path`/`file_path`
  * (replace and patch modes), and each `edits[]` entry's `path` or `rename`.
  * @returns {Array<{ path: string, trivial: boolean }>} paths as written
  */

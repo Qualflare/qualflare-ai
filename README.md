@@ -88,7 +88,7 @@ Then open Codex and trust the hooks in `/hooks`. Codex does not run a hook until
 
 **Run a skill:** `$qualflare:qf-init`, `$qualflare:qf-cover` and so on. Codex lists the skills under the plugin namespace `qualflare:`, so type `$qf` and pick from the popup.
 
-**Update:** run the install command with the new version tag, then re-trust the hooks in `/hooks`. Every upgrade changes the hook command, so Codex asks you to review them again.
+**Update:** run the install command with the new version tag, then restart any open Codex session and re-trust the hooks in `/hooks`. Every upgrade changes the hook command, so Codex asks you to review them again. An open session keeps running the previous version's hook command until you restart it, so the installer keeps the previous version installed until your next install (or uninstall).
 
 **Uninstall:** `npx --yes github:Qualflare/qualflare-ai#v0.23.0 uninstall --host codex`
 
@@ -99,6 +99,7 @@ To see what is installed: `npx --yes github:Qualflare/qualflare-ai#v0.23.0 statu
 - Codex's default sandbox blocks network access. The first upload in `$qualflare:qf-run` (`qf <identifier> collect`) needs you to approve running it outside the sandbox, or to allow `qf` commands.
 - The installer only removes what it recorded as its own, and never touches your Codex `config.toml` or trust settings. It stops before writing anything if a `qf-*` skill name is taken by something it did not install, if `hooks.json` is not valid JSON in the Codex shape, or if you edited one of its installed files. It names the file: restore or remove it, then run the installer again.
 - If you change `CODEX_HOME` between installs, the installer removes its hooks from the old `hooks.json`.
+- Before each change to `hooks.json` the installer saves a copy next to it (`hooks.json.qualflare-backup-<time>`). It keeps the newest two, and uninstall lists the ones it left so you can delete them.
 
 ### OpenCode
 

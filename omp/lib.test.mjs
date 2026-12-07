@@ -165,6 +165,13 @@ test('HEADER accepts a tag longer than four hex digits', () => {
   assert.deepEqual(editsFromPatch('[src/a.ts#A1B]\nPUT 1.=1:\n+y'), []);
 });
 
+test('a tagless [PATH] hashline header counts', () => {
+  const tagless = editsFromMessages([call('edit', { input: '[src/a.ts]\n+const x = computeSomething();' })], '/work/app');
+  assert.deepEqual(tagless.map(e => e.path), ['/work/app/src/a.ts']);
+  const mixed = editsFromMessages([call('edit', { input: '[src/a.ts#ABCD]\nPUT 1.=1:\n+y\n[src/b.ts]\n+const x = computeSomething();' })], '/work/app');
+  assert.deepEqual(mixed.map(e => e.path), ['/work/app/src/a.ts', '/work/app/src/b.ts']);
+});
+
 test('omp session edits drive the same nudge rules', () => {
   const sourceOnly = editsFromMessages([call('write', { path: '/work/app/src/pay.ts', content: 'x' })]);
   assert.match(nudgeMessage(sourceOnly, '/skill:qf-cover'), /1 source file\(s\).*\/skill:qf-cover/);

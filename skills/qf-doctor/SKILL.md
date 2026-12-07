@@ -64,7 +64,7 @@ Cross-reference each `Identifier` from `## Packages` against the configured set.
 - **Identifier present in `qf projects`:** status `ok` — label `Auth (${identifier})`, detail `saved locally`.
 - **Identifier absent:** status `warn` — label `Auth (${identifier})`, detail `not saved locally`, fix `qf login ${identifier}` (or `qf login ${identifier} --no-browser` on an SSH or remote machine) — run it in your own terminal; it opens the browser to sign in and approve. Never run login yourself and never solicit a token or code in the chat. Tokens are only for CI (`QF_TOKEN`; create one under Project Settings › Access Tokens in the app).
 
-When `QF_TOKEN` is set, `qf login` does nothing (the CLI says so on stderr) because every `qf` command already uses the token directly and saves nothing; skip the login instruction and run `/qf-doctor` to check the token works.
+To see whether `QF_TOKEN` is set, run `[ -n "$QF_TOKEN" ] && echo set || echo unset`; never print its value (not with `echo`, `env` or `printenv`). When `QF_TOKEN` is set, `qf login` does nothing (the CLI says so on stderr) because every `qf` command already uses the token directly and saves nothing; skip the login instruction and run `/qf-doctor` to check the token works.
 
 Then check that each identifier's sign-in works with one cheap authenticated read:
 
@@ -91,7 +91,7 @@ Sign-ins live in `~/.config/qualflare/config.toml` (or platform equivalent) afte
 
 **If `QF_API_KEY` is set in the environment:**
 
-Add an extra `warn` entry: label "Legacy env var", detail "`QF_API_KEY` is set but the CLI ignores it — remove it to avoid confusion. Use `qf login <identifier>` in your terminal instead."
+Check it the same way, with `[ -n "$QF_API_KEY" ] && echo set || echo unset`; never print its value. If it is set, add an extra `warn` entry: label "Legacy env var", detail "`QF_API_KEY` is set but the CLI ignores it — remove it to avoid confusion. Use `qf login <identifier>` in your terminal instead."
 
 ---
 

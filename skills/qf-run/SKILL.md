@@ -94,6 +94,8 @@ This prints one saved identifier per line. If any required identifier is **not**
 > ```
 > It opens your browser to sign in and approve (add `--no-browser` on an SSH or remote machine). Do not paste a token or code here. Reply `continue` to run the tests anyway (uploads fail unless `QF_TOKEN` is set in the environment that started this session) or `stop`."
 
+To see whether `QF_TOKEN` is set, run `[ -n "$QF_TOKEN" ] && echo set || echo unset`; never print its value (not with `echo`, `env` or `printenv`).
+
 Wait for the answer. On `stop`, stop here. On `continue`, go on to Step 2 (in report-upload mode, to Step 3) and classify each upload by its exit code as Step 3 says.
 
 ---

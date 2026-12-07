@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -131,4 +131,15 @@ esac
     rmSync(plugin, { recursive: true, force: true });
     rmSync(cli, { recursive: true, force: true });
   }
+});
+
+test('qf-run writes the flutter integration upload as one collect command with --platform', () => {
+  // AI-048: a flag written in prose away from its command is never probed, so
+  // the integration_test upload must stay a whole `qf ... collect` command.
+  const skill = readFileSync(join(dirname(SCRIPT), '..', 'skills', 'qf-run', 'SKILL.md'), 'utf8');
+  const collects = extractQfInvocations(skill).filter((inv) => inv.args.includes('collect'));
+  assert.ok(
+    collects.some((inv) => inv.flags.includes('--platform') && inv.flags.includes('--format')),
+    `no collect invocation in qf-run carries --platform: ${JSON.stringify(collects)}`,
+  );
 });

@@ -124,7 +124,7 @@ To see what is installed: `npx --yes github:Qualflare/qualflare-ai#v0.23.0 statu
 
 **Good to know**
 
-- The installer does not read `OPENCODE_CONFIG_DIR`: it always links the plugin into `${XDG_CONFIG_HOME:-~/.config}/opencode/plugins/`.
+- The installer does not read `OPENCODE_CONFIG_DIR`: it always links the plugin into `${XDG_CONFIG_HOME:-~/.config}/opencode/plugins/`. OpenCode reads plugins only from `OPENCODE_CONFIG_DIR` when that is set, so the plugin does not load; unset it to use Qualflare.
 - The coverage reminder keeps its list of edited files in memory. If OpenCode unloads an idle plugin (after about 1 hour) or its service restarts, the reminder forgets the edits made before that point.
 
 ### omp

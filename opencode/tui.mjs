@@ -11,7 +11,11 @@ export default {
         const location = event.location ?? context.data.session.get(sessionID)?.location;
         const { message } = await context.client.rpc(QualflareRpc).reminder({ sessionID }, location ? { location } : undefined);
         if (message) context.ui.toast.show({ message, variant: 'info', sessionID });
-      } catch {}
+      } catch {
+        // Deliberately silent: a passive reminder toast must never break the TUI, and the TUI
+        // has no logging API on record (docs/host-contracts.md). This also covers "RPC is
+        // unavailable: qualflare" when the server part did not load (O3).
+      }
     });
     return off;
   },

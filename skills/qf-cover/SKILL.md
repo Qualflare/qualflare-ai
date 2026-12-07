@@ -178,7 +178,7 @@ Exclude the file if its basename (filename without directory) matches ANY of:
 - If `$ARGUMENTS` is a single word without `/` → treat as a file glob pattern.
 - If `$ARGUMENTS` is empty → no additional filtering.
 
-**`allMode` source collection:** When `allMode` is true, skip `git diff` / `git status` entirely. Instead, use `Glob` with source-extension patterns (`**/*.{ts,tsx,js,jsx,go,py,rb,php,rs,java,kt}`) scoped to the path from `$ARGUMENTS` (or the whole project if `$ARGUMENTS` is empty). Apply Conditions 1–4 to the results. If more than 8 files are collected, apply the same area-picker flow as the cold-start path in Step 2 before proceeding.
+**`allMode` source collection:** When `allMode` is true, skip `git diff` / `git status` entirely. Instead, use `Glob` with source-extension patterns (`**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,go,py,rb,php,rs,java,kt}`) scoped to the path from `$ARGUMENTS` (or the whole project if `$ARGUMENTS` is empty). Apply Conditions 1–4 to the results. If more than 8 files are collected, apply the same area-picker flow as the cold-start path in Step 2 before proceeding.
 
 **If no source files remain after filtering**, tell the user:
 

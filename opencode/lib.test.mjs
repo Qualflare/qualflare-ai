@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SessionEdits, editsFromToolEvent, loadSkills, registerSkills } from './lib.mjs';
@@ -91,6 +92,22 @@ test('loadSkills reads the eight skills', () => {
     + 'Pass --all to cover an entire file/directory regardless of what changed.');
   assert.equal(skills.find((s) => s.id === 'qf-hook').description,
     "Toggle the Qualflare Stop hook on or off. The Stop hook is a passive nudge that suggests /qf-cover after sessions where source files changed without test updates. Pass 'on' or 'off'.");
+});
+
+test('loadSkills registers a CRLF skill with its description', () => {
+  const root = mkdtempSync(join(tmpdir(), 'qf-crlf-'));
+  try {
+    mkdirSync(join(root, 'skills', 'qf-run'), { recursive: true });
+    writeFileSync(join(root, 'skills', 'qf-run', 'SKILL.md'),
+      '---\r\nname: qf-run\r\ndescription: >\r\n  Run the tests\r\n  and upload.\r\n---\r\n\r\n# Run\r\n');
+    const [skill, ...rest] = loadSkills(root);
+    assert.equal(rest.length, 0);
+    assert.equal(skill.name, 'qf-run');
+    assert.equal(skill.description, 'Run the tests and upload.');
+    assert.equal(skill.content, '# Run\n');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('registerSkills adds each skill unchanged', () => {

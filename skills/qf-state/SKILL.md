@@ -45,7 +45,7 @@ From `test-state.md`, extract:
 
 ## Step 2 — Display state
 
-For each framework row in `## Frameworks in use` whose glob cell is not `*(skip counting)*` (those have no test-file glob — show the stored count), use `Glob` to re-count test files live. Use the glob patterns from the framework-slugs reference (stored at `<qualflare-root>/skills/qf-init/references/framework-slugs.md`). Scope each Glob to the row's `Top-level paths` cell: for each directory `<dir>` in the cell and each pattern `<glob>`, Glob `<dir>/<glob>` from `<project-root>` (for `.`, the glob alone). An entry that contains a glob character (for example `src/**/*.test.ts`, written by an older `/qf-init`) means the directory part before the first segment containing `*` (`src`; `.` when the first segment has one). Exclude results under `node_modules/`, `vendor/`, `dist/`, `build/`, `.next/`, `.git/`, `__pycache__/`.
+For each framework row in `## Frameworks in use` whose glob cell is not `*(skip counting)*` (those have no test-file glob — show the stored count), use `Glob` to re-count test files live. Use the glob patterns from the framework-slugs reference (stored at `<qualflare-root>/skills/qf-init/references/framework-slugs.md`). Scope each Glob to the row's `Top-level paths` cell: for each pattern `<glob>`, Glob `<dir>/<glob>` from `<project-root>` (for `.`, the glob alone), where `<dir>` is the cell: the package directory the slug's globs are matched from. If the cell is not the row's package directory (its `Package` path, `.` for `(root)`), an older `/qf-init` wrote test directories or globs there (for example `spec` or `src/**/*.test.ts`): use the row's package directory as `<dir>` instead. Exclude results under `node_modules/`, `vendor/`, `dist/`, `build/`, `.next/`, `.git/`, `__pycache__/`.
 
 **Single-package format** (package list has exactly one entry, i.e., `(root)`):
 
@@ -56,7 +56,7 @@ Project: <name from test-state.md>
 Generated: <timestamp from test-state.md>
 
 Frameworks in use:
-  jest          — 44 test files (src/**/*.test.ts)  [was 42 at init]
+  jest          — 44 test files (**/*.test.ts)  [was 42 at init]
   playwright    — 18 test files (e2e/**/*.spec.ts)
 
 Frameworks suggested:
@@ -82,8 +82,8 @@ Generated: <timestamp from test-state.md>
 Packages (2):
 
   packages/web  →  acme-web    [auth: ✅ configured]
-    jest         — 44 test files (packages/web/src/**/*.test.ts)  [was 42 at init]
-    playwright   — 18 test files (e2e/**/*.spec.ts)
+    jest         — 44 test files (packages/web/**/*.test.ts)  [was 42 at init]
+    playwright   — 18 test files (packages/web/e2e/**/*.spec.ts)
 
   packages/api  →  acme-api    [auth: ⚠️ not configured]
     golang       — 15 test files (packages/api/**/*_test.go)
@@ -108,7 +108,7 @@ Field guidance:
 - **Project**: the project name from `test-state.md`.
 - **Generated**: the timestamp recorded when `test-state.md` was last written.
 - **Packages (N)**: shown only in multi-package format. Lists every package from `## Packages`, grouped as a block. Packages with no rows in `## Frameworks in use` show `(no frameworks detected)`.
-- **Frameworks in use** (single-package) / per-package framework rows (multi-package): show each framework with its **live** test file count (from the fresh Glob), the glob pattern, and optionally a `[was N at init]` suffix if the live count differs from the count stored in `test-state.md`. If counts are not stored in `test-state.md`, omit the suffix.
+- **Frameworks in use** (single-package) / per-package framework rows (multi-package): show each framework with its **live** test file count (from the fresh Glob), the joined `<dir>/<glob>` pattern, and optionally a `[was N at init]` suffix if the live count differs from the count stored in `test-state.md`. If counts are not stored in `test-state.md`, omit the suffix.
 - **Frameworks suggested**: list any frameworks mentioned as suggestions in `test-state.md`. Omit this section if none.
 - **Conventions**: include any test naming patterns, coverage thresholds, or other conventions recorded in `test-state.md`. Omit this section if no conventions are recorded.
 - **Stop hook**: read `config.json` for the hook enabled/disabled status. If `config.json` does not exist, show "not configured — run `/qf-init` to enable".

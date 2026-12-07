@@ -445,31 +445,101 @@ test('qf-cover framework bullet for pytest is named python', () => {
   assert.ok(!text.includes('- **`pytest`**'), 'no pytest bullet');
 });
 
-test('qf-init defines Top-level paths as directories', () => {
-  const text = skill('qf-init');
-  const def = text.slice(text.indexOf('**`Top-level paths`**'));
-  assert.ok(text.includes('**`Top-level paths`**'), 'qf-init defines the column');
-  const para = def.slice(0, def.indexOf('\n'));
-  assert.ok(para.includes('directories relative to `<project-root>`'), para);
-  assert.ok(para.includes('`src`') && para.includes('`packages/web/src`'), para);
-  // The example rows hold directories, not globs.
-  const rows = text.split('\n').filter((l) => /^\| (?:\(root\)|packages\/[a-z]+) \| [a-z-]+ \| /.test(l));
-  assert.ok(rows.length >= 3, 'the example Frameworks in use rows');
-  for (const r of rows) {
-    const last = r.split('|').at(-2).trim();
-    assert.ok(!/[*?[{]/.test(last), `${r}: "${last}" is a directory list`);
+/** The `Package` cell as the directory the slug globs run from: `.` for `(root)`. */
+function packageDir(pkg) {
+  return pkg === '(root)' ? '.' : pkg;
+}
+
+/** The example `## Frameworks in use` rows in qf-init as { pkg, slug, paths }. */
+function exampleFrameworkRows(text) {
+  return text
+    .split('\n')
+    .filter((l) => /^\| (?:\(root\)|packages\/[a-z]+) \| [a-z-]+ \| /.test(l))
+    .map((l) => {
+      const cells = l.split('|').slice(1, -1).map((c) => c.trim());
+      return { pkg: cells[0], slug: cells[1], paths: cells.at(-1) };
+    });
+}
+
+/** Minimal glob matcher for the framework-slugs.md patterns: `**` + `/`, `*`, `?`, `{a,b}`. */
+function globToRegExp(glob) {
+  let re = '';
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (glob.startsWith('**/', i)) { re += '(?:.*/)?'; i += 2; }
+    else if (c === '*') re += '[^/]*';
+    else if (c === '?') re += '[^/]';
+    else if (c === '{') { const end = glob.indexOf('}', i); re += `(?:${glob.slice(i + 1, end).split(',').map((s) => s.replace(/[.+^$()|[\]\\]/g, '\\$&')).join('|')})`; i = end; }
+    else re += c.replace(/[.+^$()|[\]\\]/g, '\\$&');
   }
-  // The detector brief asks for directories too.
-  assert.match(text, /top-level test directories \(directories only, no globs; relative to `<project-root>`/);
+  return new RegExp(`^${re}$`);
+}
+
+/** The backticked globs framework-slugs.md lists for a slug. */
+function slugGlobs(slug) {
+  const md = readFileSync(join(REPO, 'skills', 'qf-init', 'references', 'framework-slugs.md'), 'utf8');
+  const table = md.slice(md.indexOf('## Test-File Globs Per Slug'));
+  const row = table.split('\n').find((l) => l.startsWith(`| \`${slug}\` |`));
+  assert.ok(row, `${slug} has a glob row`);
+  return [...row.split('|')[2].matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+}
+
+/** The `<dir>/<glob>` join the counting commands state (the glob alone for `.`). */
+function joinScope(dir, glob) {
+  return dir === '.' ? glob : `${dir}/${glob}`;
+}
+
+test('qf-init defines Top-level paths as the package directory the globs run from', () => {
+  const text = skill('qf-init');
+  assert.ok(text.includes('**`Top-level paths`**'), 'qf-init defines the column');
+  const def = text.slice(text.indexOf('**`Top-level paths`**'));
+  const para = def.slice(0, def.indexOf('\n'));
+  assert.ok(para.includes('the directory the slug\'s globs are matched from'), para);
+  assert.ok(para.includes('package directory relative to `<project-root>`'), para);
+  assert.ok(para.includes('`.` for `(root)`'), para);
+  assert.ok(para.includes('`<dir>/<glob>`'), para);
+  assert.ok(!para.includes('directories that hold the row\'s tests'), para);
+  // Every example row's cell is its package directory, never a test directory or a glob.
+  const rows = exampleFrameworkRows(text);
+  assert.ok(rows.length >= 3, 'the example Frameworks in use rows');
+  for (const r of rows) assert.equal(r.paths, packageDir(r.pkg), `${r.pkg} ${r.slug}: Top-level paths is the package directory`);
+  // The detector reports the directory it ran the globs from, not test directories.
+  assert.ok(!/top-level test directories/i.test(text), 'the detector no longer reports test directories');
+  assert.match(text, /use the `Glob` tool from `<PACKAGE_DIR>`/);
+  assert.match(text, /the directory you ran the globs from \(`<PACKAGE_DIR>` relative to `<project-root>`; `\.` for `<project-root>` itself/);
 });
 
-test('qf-doctor, qf-update and qf-cover join the scope directory with the slug glob', () => {
+test('qf-doctor, qf-update, qf-state and qf-cover join the scope directory with the slug glob', () => {
   // qf-state scopes its live count the same way (AI-052 names it).
   for (const name of ['qf-doctor', 'qf-update', 'qf-cover', 'qf-state']) {
     const text = skill(name);
     assert.ok(text.includes('`<dir>/<glob>`'), `${name} joins as <dir>/<glob>`);
-    assert.ok(text.includes('the directory part before the first segment containing `*`'), `${name} reads a legacy glob cell`);
+    assert.ok(
+      text.includes("If the cell is not the row's package directory (its `Package` path, `.` for `(root)`)"),
+      `${name} falls back to the package directory for a legacy cell`,
+    );
+    assert.ok(!text.includes('the directory part before the first segment containing `*`'), `${name} drops the test-directory legacy rule`);
   }
+});
+
+test('Top-level paths keeps an anchored-glob slug (rspec, phpunit) counting', () => {
+  // rspec and phpunit globs start at the package root (`spec/`, `tests/`), so the
+  // cell must be the package directory: a test directory would join as spec/spec/**.
+  const cases = [
+    { pkg: '(root)', slug: 'rspec', file: 'spec/models/user_spec.rb', testDir: 'spec' },
+    { pkg: 'packages/api', slug: 'phpunit', file: 'packages/api/tests/Unit/UserTest.php', testDir: 'packages/api/tests' },
+  ];
+  for (const c of cases) {
+    const globs = slugGlobs(c.slug);
+    assert.ok(globs.every((g) => !g.startsWith('**')), `${c.slug} globs are anchored at the package root`);
+    const dir = packageDir(c.pkg);
+    assert.ok(globs.some((g) => globToRegExp(joinScope(dir, g)).test(c.file)), `${c.slug} in ${c.pkg} counts ${c.file}`);
+    // The old meaning (the test directory) matched nothing: the reviewed failure.
+    assert.ok(!globs.some((g) => globToRegExp(joinScope(c.testDir, g)).test(c.file)), `${c.slug}: a test-directory cell misses ${c.file}`);
+  }
+  // qf-init's examples follow the same rule for a root package and for nested ones.
+  const rows = exampleFrameworkRows(skill('qf-init'));
+  assert.ok(rows.some((r) => r.pkg === '(root)' && r.paths === '.'), 'a root example row with `.`');
 });
 
 test('qf-fix and qf-update point at references/arguments.md', () => {

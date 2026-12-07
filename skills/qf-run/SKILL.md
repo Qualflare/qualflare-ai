@@ -137,7 +137,7 @@ and upload that file with `--format flutter` (requires qf 0.2.0+). Plain `test()
 ```bash
 flutter test integration_test/ -d <id> --file-reporter json:<R>/flutter/integration-results.json
 ```
-and upload `integration-results.json` with `--platform android|ios` on `qf collect`, taking the value from that device's `targetPlatform` in the `flutter devices --machine` output (Flutter's output never names the device). If no device is available, skip the integration suite and say so. Reading `qualflare_flutter` data (labels, steps, screenshots) needs qf 0.3.0+.
+and upload it with `qf <identifier> collect "<R>/flutter/integration-results.json" --format flutter --platform <platform>` (plus `--branch` and `--commit` as in Step 3), where `<platform>` is `android` or `ios`, taken from that device's `targetPlatform` in the `flutter devices --machine` output (Flutter's output never names the device). If no device is available, skip the integration suite and say so. Reading `qualflare_flutter` data (labels, steps, screenshots) needs qf 0.3.0+.
 
 **junit note:** Check for `pom.xml` (Maven) or `build.gradle`/`build.gradle.kts` (Gradle). Surefire and Gradle write one `TEST-*.xml` file per test class — in a multi-module build, one set per module (`<module>/target/surefire-reports/`, `<sub>/build/test-results/test/`). Collect them recursively into a directory, never onto a single file path, and prefix each file with its module path so two modules' `TEST-com.acme.FooTest.xml` do not overwrite each other.
 

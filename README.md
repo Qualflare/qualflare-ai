@@ -99,6 +99,7 @@ To see what is installed: `npx --yes github:Qualflare/qualflare-ai#v0.23.0 statu
 - Codex's default sandbox blocks network access. The first upload in `$qualflare:qf-run` (`qf <identifier> collect`) needs you to approve running it outside the sandbox, or to allow `qf` commands.
 - The installer only removes what it recorded as its own, and never touches your Codex `config.toml` or trust settings. It stops before writing anything if a `qf-*` skill name is taken by something it did not install, if `hooks.json` is not valid JSON in the Codex shape, or if you edited one of its installed files. It names the file: restore or remove it, then run the installer again.
 - If you change `CODEX_HOME` between installs, the installer removes its hooks from the old `hooks.json`.
+- The installer reads and writes only `hooks.json`; hooks you declare in an inline `[hooks]` table in `config.toml` are a separate layer it never sees, so do not copy the Qualflare hooks there as well, or they are declared twice.
 - Before each change to `hooks.json` the installer saves a copy next to it (`hooks.json.qualflare-backup-<time>`). It keeps the newest two, and uninstall lists the ones it left so you can delete them.
 
 ### OpenCode
@@ -123,6 +124,7 @@ To see what is installed: `npx --yes github:Qualflare/qualflare-ai#v0.23.0 statu
 
 **Good to know**
 
+- The installer does not read `OPENCODE_CONFIG_DIR`: it always links the plugin into `${XDG_CONFIG_HOME:-~/.config}/opencode/plugins/`.
 - The coverage reminder keeps its list of edited files in memory. If OpenCode unloads an idle plugin (after about 1 hour) or its service restarts, the reminder forgets the edits made before that point.
 
 ### omp

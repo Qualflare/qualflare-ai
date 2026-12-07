@@ -566,20 +566,76 @@ function bodyStart(text) {
   return m ? m[0].length : 0;
 }
 
+const unquoteEntry = (v) => (v.length >= 2 && /^(["']).*\1$/s.test(v) ? v.slice(1, -1) : v);
+
 /**
- * Every `Bash(...)` pattern in an `allowed-tools` value.
+ * Splits an `allowed-tools` value into tool entries at commas and whitespace outside
+ * parentheses, so `Read, Bash(node:*)`, `Read Bash(node:*)` and a `[Read, Bash(node:*)]`
+ * flow list give the same entries, and `$(...)`, spaces or commas inside a pattern stay in it.
+ */
+function toolEntries(value) {
+  let v = value.trim();
+  if (v.startsWith('[') && v.endsWith(']')) v = v.slice(1, -1);
+  const out = [];
+  let cur = '';
+  let depth = 0;
+  for (const ch of v) {
+    if (ch === '(') depth++;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+    if (depth === 0 && /[\s,]/.test(ch)) {
+      if (cur) out.push(cur);
+      cur = '';
+      continue;
+    }
+    cur += ch;
+  }
+  if (cur) out.push(cur);
+  return out.map(unquoteEntry).filter(Boolean);
+}
+
+/**
+ * The `allowed-tools` entries of a markdown file: `null` without the key, `[]` when no entry
+ * can be read. Reads an inline value (space- or comma-separated, or a flow list) and a YAML
+ * block list (`- Tool` lines after a bare `allowed-tools:`).
+ */
+function allowedTools(text) {
+  const fm = frontmatter(text);
+  if (!Object.hasOwn(fm, 'allowed-tools')) return null;
+  if (fm['allowed-tools'].trim()) return toolEntries(fm['allowed-tools']);
+  const block = FRONTMATTER.exec(text);
+  if (!block) return [];
+  const lines = block[0].split(/\r?\n/);
+  const items = [];
+  for (let i = lines.findIndex((l) => /^allowed-tools:[ \t]*$/.test(l)) + 1; i > 0 && i < lines.length; i++) {
+    if (/^[ \t]*(?:#.*)?$/.test(lines[i])) continue;
+    const item = /^[ \t]*-[ \t]+(.*?)[ \t]*$/.exec(lines[i]);
+    if (!item) break;
+    items.push(item[1]);
+  }
+  return items.flatMap(toolEntries);
+}
+
+/**
+ * Every `Bash(...)` pattern in an `allowed-tools` value (a string, or the entries of a YAML list).
  * `prefix`: the text before `:*` or ` *` (or a trailing `*`), the command a wildcard extends.
  * `literal`: the text before the first `*`, which the skill body must contain.
- * A pattern ends at the first `)` followed by whitespace, so `$(...)` inside it stays in it.
  * A bare `Bash` (no parentheses) is returned with an empty prefix: it allows every command.
+ * A `Bash` entry that does not parse (an unclosed `Bash(`) is returned with `malformed: true`.
  */
 export function bashPatterns(allowedTools) {
+  const entries = Array.isArray(allowedTools) ? allowedTools.flatMap(toolEntries) : toolEntries(allowedTools ?? '');
   const out = [];
-  for (const m of (allowedTools ?? '').matchAll(/\bBash(?:\((.*?)\))?(?=\s|$)/g)) {
+  for (const tool of entries) {
+    if (!/^Bash(?![\w-])/.test(tool)) continue;
+    const m = /^Bash(?:\((.*)\))?$/s.exec(tool);
+    if (!m) {
+      out.push({ tool, prefix: '', literal: '', malformed: true });
+      continue;
+    }
     const pattern = m[1] ?? '';
     const cut = pattern.search(/:\*| \*|\*$/);
     out.push({
-      tool: m[0],
+      tool,
       prefix: (cut < 0 ? pattern : pattern.slice(0, cut)).trim(),
       literal: pattern.split('*')[0].trim().replace(/:$/, ''),
     });
@@ -599,12 +655,28 @@ export function checkSkillPermissions({ files }) {
   const out = [];
   for (const f of files) {
     const start = bodyStart(f.text);
-    const tools = frontmatter(f.text)['allowed-tools'];
+    const tools = allowedTools(f.text);
     if (tools) {
       const line = lineOf(f.text, Math.max(0, f.text.indexOf('allowed-tools:')));
       const body = f.text.slice(start);
+      // A key the lint reads nothing from would let any pattern in it through unchecked.
+      if (!tools.length) {
+        out.push({
+          check: 'permission-wildcard',
+          file: f.rel,
+          line,
+          message: '`allowed-tools` is set but no tool can be read from it; write the tools space- or comma-separated (`Read Glob Bash(qf:*)`) or as a YAML list of `- Tool` lines',
+        });
+      }
       for (const p of bashPatterns(tools)) {
-        if (p.prefix === '' || FORBIDDEN_WILDCARD.includes(p.prefix) || p.prefix.startsWith('rm')) {
+        if (p.malformed) {
+          out.push({
+            check: 'permission-wildcard',
+            file: f.rel,
+            line,
+            message: `${p.tool}: the pattern does not close; write \`Bash(<exact command>)\``,
+          });
+        } else if (p.prefix === '' || FORBIDDEN_WILDCARD.includes(p.prefix) || p.prefix.startsWith('rm')) {
           out.push({
             check: 'permission-wildcard',
             file: f.rel,

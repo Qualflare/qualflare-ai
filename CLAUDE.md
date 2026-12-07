@@ -139,4 +139,6 @@ Skills that write to user files use this marker format:
 <!-- END qualflare-ai -->
 ```
 
-Never modify content outside these markers. The `qf-init` skill enforces this for the instructions-file (`CLAUDE.md` in Claude Code) updates.
+Files whose comments start with `#` (`.gitignore`) use `# BEGIN qualflare-ai` / `# END qualflare-ai` lines with the same rules.
+
+Never modify content outside these markers. The `qf-init` skill enforces this for the instructions-file (`CLAUDE.md` in Claude Code) updates and for the `.qualflare/results/` block in `<project-root>/.gitignore`.

@@ -53,16 +53,40 @@ function packagePathCheck() {
 
 test('qf-run package-path check: safe characters, realpath inside project-root, no symlinks under .qualflare', () => {
   const check = packagePathCheck();
+  const rootChars = check.indexOf('`<project-root>` contains no `"`, `$`, a backtick, `\\` or a control character');
+  const links = check.indexOf('find -P "<project-root>/.qualflare" -type l');
   const charset = check.indexOf('only letters, digits, `.`, `_`, `-`, `/`, `@`, `+` and spaces');
   const real = check.indexOf('realpath -- "<project-root>" "<project-root>/<package-path>"');
-  const links = check.indexOf('find -P "<project-root>/.qualflare" -type l');
+  assert.ok(rootChars >= 0, 'project-root injection characters are named');
   assert.ok(charset >= 0, 'states the safe character set');
-  assert.ok(real > charset, 'realpath runs only after the character check');
-  assert.ok(links > real, 'the symlink search comes after the realpath check');
-  assert.ok(check.includes('`"`, `$`, a backtick, `\\` or a control character'), 'project-root injection characters are named');
+  assert.ok(rootChars < links, 'the project-root character check comes before the find command sees the path');
+  assert.ok(links > 0 && links < charset && charset < real, 'always-run checks come first, then per-package characters, then realpath');
   assert.ok(check.includes('neither is pre-approved'), 'says realpath and find are not pre-approved');
   assert.ok(check.includes('stop with one sentence that names the path and why, and run nothing'), 'failure is one sentence and runs nothing');
-  assert.ok(check.indexOf('mkdir -p "<R>"') > links, 'the check comes before mkdir -p "<R>"');
+  assert.ok(check.indexOf('mkdir -p "<R>"') > real, 'the checks come before mkdir -p "<R>"');
+});
+
+test('qf-run: the .qualflare symlink check and project-root character check run for every project, (root)-only included', () => {
+  const check = packagePathCheck();
+  const items = check.split(/\n(?=\d\. \*\*)/).filter((s) => /^\d\. \*\*/.test(s));
+  const rootItem = items.find((s) => s.includes('`<project-root>` contains no'));
+  const linkItem = items.find((s) => s.includes('find -P "<project-root>/.qualflare" -type l'));
+  const perPackage = items.filter((s) => s !== rootItem && s !== linkItem);
+  assert.ok(rootItem && linkItem, 'both always-run checks are numbered items');
+  for (const item of [rootItem, linkItem]) {
+    assert.ok(/\(always/.test(item.split('\n')[0]), `marked always: ${item.slice(0, 80)}`);
+  }
+  assert.ok(linkItem.includes('`(root)`-only projects included'), 'the symlink check says it covers (root)-only projects');
+  // Neither always-run check is scoped by "other than (root)".
+  assert.doesNotMatch(rootItem, /other than/);
+  assert.doesNotMatch(linkItem, /other than/);
+  // The intro states which checks run for every project and which are per non-root package.
+  assert.ok(check.includes('once per run for every project, including one whose only package is `(root)`'), check);
+  assert.equal(perPackage.length, 2, 'two per-package checks: characters and realpath');
+  for (const item of perPackage) assert.ok(item.includes('other than `(root)`'), item);
+  // The words "other than (root)" never lead into the symlink check.
+  const before = check.slice(0, check.indexOf('find -P'));
+  assert.ok(!/Check every package path `P` other than `\(root\)`/.test(before), 'no leading per-package clause governs the symlink check');
 });
 
 test('qf-run does not pre-approve realpath or find', () => {
@@ -77,6 +101,8 @@ test('qf-fix Step 5 applies the qf-run package-path check before the rerun', () 
   assert.ok(rule >= 0, step5);
   assert.ok(rule < step5.indexOf('Re-run using the same commands'), 'the check comes before the rerun');
   assert.ok(step5.includes('stop with the one sentence it gives and run nothing'), step5);
+  // The symlink check is not per package: it also runs when only (root) is re-run.
+  assert.ok(step5.includes('the `.qualflare/` symlink check (`find -P`) always, once per run, even when the only package you re-run is `(root)`'), step5);
 });
 
 test('qf-run no longer pre-approves rm', () => {

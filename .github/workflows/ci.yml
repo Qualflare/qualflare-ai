@@ -29,12 +29,12 @@ jobs:
         # latest-release: the newest qualflare-cli tag, which users install.
         qf-ref: [latest-release, main]
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           path: qualflare-ai
 
       # check-slugs.sh reads the CLI's Go source; QF_CLI_DIR below points at it.
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: qualflare/qualflare-cli
           path: qualflare-cli

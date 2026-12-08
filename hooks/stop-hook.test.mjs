@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, mkdtempSync, rmSync, utimesSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -78,15 +79,26 @@ function writeLegacyTranscript(transcriptPath, edits) {
 
 /**
  * Run the hook with the given stdin payload and return parsed stdout.
+ * Every run gets its own fresh CLAUDE_CONFIG_DIR (so nudge state never leaks
+ * between tests or into the developer's Claude config) unless `env` sets one.
+ * `sessionId: null` omits session_id from the input.
  * Returns { stdout: string, parsed: object|null }
  */
-function runHook({ transcriptPath, projectDir }) {
-  const stdin = JSON.stringify({ session_id: 's1', transcript_path: transcriptPath, cwd: projectDir });
-  const result = spawnSync(process.execPath, [HOOK], {
-    input: stdin,
-    encoding: 'utf8',
-    timeout: 10_000,
-  });
+function runHook({ transcriptPath, projectDir, sessionId = 's1', env = {} }) {
+  const input = { transcript_path: transcriptPath, cwd: projectDir };
+  if (sessionId !== null) input.session_id = sessionId;
+  const freshConfig = mkdtempSync(join(tmpdir(), 'stop-hook-config-'));
+  let result;
+  try {
+    result = spawnSync(process.execPath, [HOOK], {
+      input: JSON.stringify(input),
+      encoding: 'utf8',
+      timeout: 10_000,
+      env: { ...process.env, CLAUDE_CONFIG_DIR: freshConfig, ...env },
+    });
+  } finally {
+    rmSync(freshConfig, { recursive: true, force: true });
+  }
   const stdout = result.stdout.trim();
   let parsed = null;
   if (stdout) {
@@ -427,5 +439,128 @@ test('config is read at the resolved project root when the session starts in a s
     assert.equal(runHook({ transcriptPath, projectDir: sub }).stdout, '');
   } finally {
     cleanup();
+  }
+});
+
+// ─── Once per change set (R2) ────────────────────────────────────────────────
+
+const sessionsDir = (configDir) => join(configDir, 'qualflare', 'sessions');
+const stateFile = (configDir, id) =>
+  join(sessionsDir(configDir), `${createHash('sha256').update(id).digest('hex')}.json`);
+
+test('Test 25: the same edit set nudges once per session', () => {
+  const { projectDir, transcriptPath, cleanup } = makeWorkspace();
+  const configDir = mkdtempSync(join(tmpdir(), 'stop-hook-claude-'));
+  try {
+    writeConfig(projectDir, { stopHookEnabled: true });
+    writeTranscript(transcriptPath, [{ name: 'Edit', filePath: 'src/foo.ts' }]);
+    const env = { CLAUDE_CONFIG_DIR: configDir };
+    const first = runHook({ transcriptPath, projectDir, sessionId: 's1', env });
+    assert.match(first.parsed?.systemMessage ?? '', /1 source file\(s\)/);
+    const second = runHook({ transcriptPath, projectDir, sessionId: 's1', env });
+    assert.equal(second.stdout, '', 'Expected no repeat of an unchanged reminder');
+  } finally {
+    cleanup();
+    rmSync(configDir, { recursive: true, force: true });
+  }
+});
+
+test('Test 26: a new source file after a nudge nudges again', () => {
+  const { projectDir, transcriptPath, cleanup } = makeWorkspace();
+  const configDir = mkdtempSync(join(tmpdir(), 'stop-hook-claude-'));
+  try {
+    writeConfig(projectDir, { stopHookEnabled: true });
+    const env = { CLAUDE_CONFIG_DIR: configDir };
+    writeTranscript(transcriptPath, [{ name: 'Edit', filePath: 'src/foo.ts' }]);
+    const first = runHook({ transcriptPath, projectDir, env });
+    assert.match(first.parsed?.systemMessage ?? '', /1 source file\(s\)/);
+    writeTranscript(transcriptPath, [
+      { name: 'Edit', filePath: 'src/foo.ts' },
+      { name: 'Write', filePath: 'src/bar.ts' },
+    ]);
+    const second = runHook({ transcriptPath, projectDir, env });
+    assert.match(second.parsed?.systemMessage ?? '', /2 source file\(s\)/);
+  } finally {
+    cleanup();
+    rmSync(configDir, { recursive: true, force: true });
+  }
+});
+
+test('Test 27: an input without session_id nudges every time', () => {
+  const { projectDir, transcriptPath, cleanup } = makeWorkspace();
+  const configDir = mkdtempSync(join(tmpdir(), 'stop-hook-claude-'));
+  try {
+    writeConfig(projectDir, { stopHookEnabled: true });
+    writeTranscript(transcriptPath, [{ name: 'Edit', filePath: 'src/foo.ts' }]);
+    const env = { CLAUDE_CONFIG_DIR: configDir };
+    for (let i = 0; i < 2; i++) {
+      const { parsed } = runHook({ transcriptPath, projectDir, sessionId: null, env });
+      assert.match(parsed?.systemMessage ?? '', /1 source file\(s\)/, `run ${i + 1}`);
+    }
+  } finally {
+    cleanup();
+    rmSync(configDir, { recursive: true, force: true });
+  }
+});
+
+test('Test 28: sessions are independent', () => {
+  const { projectDir, transcriptPath, cleanup } = makeWorkspace();
+  const configDir = mkdtempSync(join(tmpdir(), 'stop-hook-claude-'));
+  try {
+    writeConfig(projectDir, { stopHookEnabled: true });
+    writeTranscript(transcriptPath, [{ name: 'Edit', filePath: 'src/foo.ts' }]);
+    const env = { CLAUDE_CONFIG_DIR: configDir };
+    const s1 = runHook({ transcriptPath, projectDir, sessionId: 's1', env });
+    assert.match(s1.parsed?.systemMessage ?? '', /1 source file\(s\)/);
+    const s2 = runHook({ transcriptPath, projectDir, sessionId: 's2', env });
+    assert.match(s2.parsed?.systemMessage ?? '', /1 source file\(s\)/);
+  } finally {
+    cleanup();
+    rmSync(configDir, { recursive: true, force: true });
+  }
+});
+
+test('Test 29: an unwritable state dir still nudges', () => {
+  const { projectDir, transcriptPath, cleanup } = makeWorkspace();
+  const base = mkdtempSync(join(tmpdir(), 'stop-hook-claude-'));
+  try {
+    writeConfig(projectDir, { stopHookEnabled: true });
+    writeTranscript(transcriptPath, [{ name: 'Edit', filePath: 'src/foo.ts' }]);
+    const blocker = join(base, 'not-a-dir');
+    writeFileSync(blocker, '');
+    const env = { CLAUDE_CONFIG_DIR: join(blocker, 'claude') };
+    const { parsed } = runHook({ transcriptPath, projectDir, env });
+    assert.match(parsed?.systemMessage ?? '', /1 source file\(s\)/);
+  } finally {
+    cleanup();
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('Test 30: Stop prunes session state older than seven days and keeps fresh state', () => {
+  const { projectDir, transcriptPath, cleanup } = makeWorkspace();
+  const configDir = mkdtempSync(join(tmpdir(), 'stop-hook-claude-'));
+  try {
+    writeConfig(projectDir, { stopHookEnabled: true });
+    writeTranscript(transcriptPath, [{ name: 'Edit', filePath: 'src/foo.ts' }]);
+    mkdirSync(sessionsDir(configDir), { recursive: true });
+    const old = stateFile(configDir, 'old');
+    const staleLock = `${old}.lock`;
+    const staleTmp = `${old}.12345.tmp`;
+    const fresh = stateFile(configDir, 'fresh');
+    const eightDaysAgo = new Date(Date.now() - 8 * 86_400_000);
+    for (const f of [old, staleLock, staleTmp]) {
+      writeFileSync(f, '{}');
+      utimesSync(f, eightDaysAgo, eightDaysAgo);
+    }
+    writeFileSync(fresh, '{"edits":[],"lastNudge":null}');
+    runHook({ transcriptPath, projectDir, env: { CLAUDE_CONFIG_DIR: configDir } });
+    assert.equal(existsSync(old), false, 'old state file pruned');
+    assert.equal(existsSync(staleLock), false, 'stale lock pruned');
+    assert.equal(existsSync(staleTmp), false, 'stale tmp file pruned');
+    assert.equal(existsSync(fresh), true, 'fresh state kept');
+  } finally {
+    cleanup();
+    rmSync(configDir, { recursive: true, force: true });
   }
 });

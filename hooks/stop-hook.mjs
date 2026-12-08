@@ -3,6 +3,8 @@ import { createReadStream } from 'fs';
 import { createInterface } from 'readline';
 import { nudgeMessage } from './classify.mjs';
 import { stopHookEnabled } from '../lib/config.mjs';
+import { editsFromClaudeToolUse } from '../lib/edits.mjs';
+import { claudeStateDir, openStore } from '../lib/state.mjs';
 
 try {
   // 1. Read stdin
@@ -18,19 +20,8 @@ try {
   //    exit silently if missing or stopHookEnabled !== true
   if (!stopHookEnabled(cwd)) process.exit(0);
 
-  const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
-
-  function isTrivialEdit(block) {
-    if (block.name !== 'Edit') return false; // Write / MultiEdit / NotebookEdit never trivial
-    const oldStr = block.input?.old_string ?? '';
-    const newStr = block.input?.new_string ?? '';
-    return newStr.trimEnd().split('\n').length <= 1
-        && oldStr.trimEnd().split('\n').length <= 1
-        && Math.abs(newStr.length - oldStr.length) <= 40;
-  }
-
-  // 4. Read transcript and collect edits
-  const edits = []; // Array<{ path: string, tool: string, trivial: boolean }>
+  // 3. Read transcript and collect edits
+  const edits = []; // Array<{ path: string, trivial: boolean }>
   const rl = createInterface({ input: createReadStream(transcript_path), crlfDelay: Infinity });
   for await (const line of rl) {
     if (!line.trim()) continue;
@@ -40,23 +31,26 @@ try {
     // Real transcript shape: assistant message wrapping content blocks
     if (entry.type === 'assistant' && Array.isArray(entry.message?.content)) {
       for (const block of entry.message.content) {
-        if (block.type === 'tool_use' && EDIT_TOOLS.has(block.name)) {
-          const p = block.input?.file_path ?? block.input?.path;
-          if (p) edits.push({ path: p, tool: block.name, trivial: isTrivialEdit(block) });
-        }
+        if (block?.type === 'tool_use') edits.push(...editsFromClaudeToolUse(block));
       }
     }
 
     // Legacy fallback: top-level tool_use (older transcript format)
-    if (entry.type === 'tool_use' && EDIT_TOOLS.has(entry.name)) {
-      const p = entry.input?.file_path ?? entry.input?.path;
-      if (p) edits.push({ path: p, tool: entry.name, trivial: isTrivialEdit(entry) });
-    }
+    if (entry.type === 'tool_use') edits.push(...editsFromClaudeToolUse(entry));
   }
 
-  // 5. Classify (rules shared with the omp extension) and nudge
+  // 4. Classify (rules shared with every host) and nudge once per change set:
+  //    an unchanged reminder is not repeated in the same session (R2).
   const message = nudgeMessage(edits);
-  if (message) console.log(JSON.stringify({ systemMessage: message }));
+  const store = openStore(claudeStateDir());
+  const sid = typeof input.session_id === 'string' && input.session_id ? input.session_id : null;
+  if (message && (!sid || store.read(sid).lastNudge !== message)) {
+    console.log(JSON.stringify({ systemMessage: message }));
+    if (sid) store.setLastNudge(sid, message);
+  }
+
+  // 5. Drop session state older than seven days (state, lock and temp files).
+  store.prune();
 } catch {
   // exit silently on any error — hook must never crash
 }

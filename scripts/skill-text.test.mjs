@@ -44,6 +44,41 @@ test('qf-run validates package paths before running anything', () => {
   assert.ok(rule < text.indexOf('| Detected slug |'), 'the rule comes before the runner table');
 });
 
+/** The package-path check in qf-run Step 2: from "## Step 2" to the runner table. */
+function packagePathCheck() {
+  const text = skill('qf-run');
+  const start = text.indexOf('## Step 2');
+  return text.slice(start, text.indexOf('| Detected slug |'));
+}
+
+test('qf-run package-path check: safe characters, realpath inside project-root, no symlinks under .qualflare', () => {
+  const check = packagePathCheck();
+  const charset = check.indexOf('only letters, digits, `.`, `_`, `-`, `/`, `@`, `+` and spaces');
+  const real = check.indexOf('realpath -- "<project-root>" "<project-root>/<package-path>"');
+  const links = check.indexOf('find -P "<project-root>/.qualflare" -type l');
+  assert.ok(charset >= 0, 'states the safe character set');
+  assert.ok(real > charset, 'realpath runs only after the character check');
+  assert.ok(links > real, 'the symlink search comes after the realpath check');
+  assert.ok(check.includes('`"`, `$`, a backtick, `\\` or a control character'), 'project-root injection characters are named');
+  assert.ok(check.includes('neither is pre-approved'), 'says realpath and find are not pre-approved');
+  assert.ok(check.includes('stop with one sentence that names the path and why, and run nothing'), 'failure is one sentence and runs nothing');
+  assert.ok(check.indexOf('mkdir -p "<R>"') > links, 'the check comes before mkdir -p "<R>"');
+});
+
+test('qf-run does not pre-approve realpath or find', () => {
+  const tools = frontmatter(skill('qf-run'))['allowed-tools'];
+  assert.doesNotMatch(tools, /\brealpath\b|\bfind\b/);
+});
+
+test('qf-fix Step 5 applies the qf-run package-path check before the rerun', () => {
+  const text = skill('qf-fix');
+  const step5 = text.slice(text.indexOf('## Step 5'), text.indexOf('## Step 6'));
+  const rule = step5.indexOf('Before the rerun, run `/qf-run` Step 2\'s package-path check');
+  assert.ok(rule >= 0, step5);
+  assert.ok(rule < step5.indexOf('Re-run using the same commands'), 'the check comes before the rerun');
+  assert.ok(step5.includes('stop with the one sentence it gives and run nothing'), step5);
+});
+
 test('qf-run no longer pre-approves rm', () => {
   const tools = frontmatter(skill('qf-run'))['allowed-tools'];
   assert.ok(tools, 'qf-run has allowed-tools');

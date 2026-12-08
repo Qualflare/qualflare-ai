@@ -104,6 +104,14 @@ Wait for the answer. On `stop`, stop here. On `continue`, go on to Step 2 (in re
 
 **Check the package paths before running anything.** Every `Path` in `## Packages` must be `(root)` or a relative path with no `..` segment that does not start with `/`, `~` or contain a backslash, and must exist under `<project-root>`; otherwise stop and tell the user to run `/qf-init`.
 
+**Then check that every path is safe to put in a command.** Test-state.md is repository content, so a package path can carry shell syntax or lead through a symlink out of the project. Check every package path `P` other than `(root)` before the first `mkdir`, `rm` or runner, in this order:
+
+1. **Characters (no tool needed).** `P` uses only letters, digits, `.`, `_`, `-`, `/`, `@`, `+` and spaces. `<project-root>` itself contains no `"`, `$`, a backtick, `\` or a control character (newline, tab and the like); other characters in it are fine. Do this by reading the text, before any command below sees the path.
+2. **Inside the project.** Run `realpath -- "<project-root>" "<project-root>/<package-path>"`. It prints two lines; the second must equal the first or start with the first followed by `/`. A symlinked package directory that points outside `<project-root>` fails here.
+3. **No symlinks under `.qualflare/`.** Run `find -P "<project-root>/.qualflare" -type l`. Any output line means `.qualflare`, `.qualflare/results` or a results directory is a symlink, so `rm` and `mkdir -p` below would act on its target instead of the path they show. No output passes. A missing `.qualflare` directory cannot happen here (Step 1 read `test-state.md`).
+
+`realpath` and `find` only read, and neither is pre-approved (`allowed-tools` pre-approves no `realpath`, `find` or `rm`), so your host asks the user before running them unless their own settings allow it. If the user declines, stop. If any check fails, stop with one sentence that names the path and why, and run nothing: no `mkdir`, no `rm`, no runner, for any package. For example: "Package path `a$b` contains `$`, which is not allowed in a package path; fix it in `.qualflare/test-state.md` or re-run `/qf-init`." or "`.qualflare/results` is a symlink; remove it and re-run."
+
 In this step, `<R>` stands for `<project-root>/.qualflare/results/<package-dir>`, where `<package-dir>` is:
 - `root` when the package path is `(root)`
 - The package path verbatim for named packages (e.g., `packages/web`), creating nested subdirs like `.qualflare/results/packages/web/`

@@ -879,6 +879,42 @@ export function checkDataRule({ files }) {
   return out;
 }
 
+// Package paths come from test-state.md (repository content) and land inside
+// double quotes of every rm / mkdir / runner command. A skill that builds those
+// commands must carry the character, realpath and symlink checks, and a skill
+// that reruns /qf-run's commands must name the check.
+const PACKAGE_PATH_MARKERS = ['letters, digits', 'realpath --', 'find -P', '-type l'];
+
+export function checkPackagePathSafety({ files }) {
+  const out = [];
+  for (const f of files) {
+    if (!/(?:^|\/)skills\/[^/]+\/SKILL\.md$/.test(f.rel.replaceAll('\\', '/'))) continue;
+    const body = f.text.slice(bodyStart(f.text));
+    const removes = /\brm -rf? "<R>/.exec(body);
+    if (removes) {
+      const missing = PACKAGE_PATH_MARKERS.filter((m) => !body.includes(m));
+      if (missing.length) {
+        out.push({
+          check: 'package-path-check',
+          file: f.rel,
+          line: lineOf(f.text, bodyStart(f.text) + removes.index),
+          message: `builds commands from <R> but lacks the package-path check (missing ${missing.map((m) => `"${m}"`).join(', ')}): safe characters, realpath inside <project-root>, no symlink under .qualflare/`,
+        });
+      }
+    }
+    const reruns = /`\/qf-run` Step 2/.exec(body);
+    if (reruns && !removes && /re-?run/i.test(body) && !body.includes('package-path check')) {
+      out.push({
+        check: 'package-path-check',
+        file: f.rel,
+        line: lineOf(f.text, bodyStart(f.text) + reruns.index),
+        message: 'reruns `/qf-run` Step 2 commands but never names its "package-path check"',
+      });
+    }
+  }
+  return out;
+}
+
 export const CHECKS = [
   checkCommandShadowsSkill,
   checkHostPlaceholders,
@@ -902,6 +938,7 @@ export const CHECKS = [
   checkFrameworkBullets,
   checkSkillPermissions,
   checkDataRule,
+  checkPackagePathSafety,
 ];
 
 /** The markdown files every check reads: [{ path, rel, text }]. */

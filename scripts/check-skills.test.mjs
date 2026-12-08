@@ -665,3 +665,16 @@ test('a framework bullet whose slug is not in framework-slugs.md is flagged', ()
   assert.ok(hit('- **`junit`** or **`nunit`** (Java): x'));
   assert.ok(!hit('- **`python`** (Python, pytest): x\n- **`junit`** or **`testng`** (Java/Kotlin): x'));
 });
+
+test('a skill that removes <R> paths without the package-path check is flagged', () => {
+  const body = 'Run `rm -rf "<R>/junit"` before the run.';
+  assert.ok(checksHit(plugin({ 'skills/x/SKILL.md': skill('x', body) })).includes('package-path-check'));
+  const ok = `${body} Package paths use only letters, digits, \`.\`, \`_\`, \`-\`, \`/\`, \`@\`, \`+\` and spaces; run \`realpath -- "<project-root>"\` and \`find -P "<project-root>/.qualflare" -type l\`.`;
+  assert.ok(!checksHit(plugin({ 'skills/x/SKILL.md': skill('x', ok) })).includes('package-path-check'));
+});
+
+test('a skill that reruns qf-run Step 2 without naming its package-path check is flagged', () => {
+  const body = 'Re-run using the same commands as `/qf-run` Step 2.';
+  assert.ok(checksHit(plugin({ 'skills/x/SKILL.md': skill('x', body) })).includes('package-path-check'));
+  assert.ok(!checksHit(plugin({ 'skills/x/SKILL.md': skill('x', `${body} Run its package-path check first.`) })).includes('package-path-check'));
+});

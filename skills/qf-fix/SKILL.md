@@ -311,7 +311,7 @@ After all edits are applied, re-run the affected frameworks to confirm the fixes
 
 For each (package, slug) that had at least one fix applied:
 
-Before the rerun, run `/qf-run` Step 2's package-path check (safe characters, `realpath` inside `<project-root>`, no symlink under `.qualflare/`) for every package you re-run; if it fails, stop with the one sentence it gives and run nothing.
+Before the rerun, run `/qf-run` Step 2's package-path check: the project-root character check and the `.qualflare/` symlink check (`find -P`) always, once per run, even when the only package you re-run is `(root)`, and the package-path character and `realpath` checks for each package you re-run other than `(root)`. If it fails, stop with the one sentence it gives and run nothing.
 
 Re-run using the same commands as `/qf-run` Step 2, writing to the same result path — including the step that first removes the previous result file or directory, so a runner that crashes before writing cannot leave the old failures in place to be read as this run's.
 

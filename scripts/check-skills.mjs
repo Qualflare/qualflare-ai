@@ -902,6 +902,28 @@ export function checkPackagePathSafety({ files }) {
         });
       }
     }
+    // The symlink check guards `rm -rf`/`mkdir -p` on .qualflare/results, so it
+    // must run for every project. A project whose only package is (root) has no
+    // package path to check, and a find -P line scoped to packages "other than
+    // (root)" reads as not applying to it.
+    if (removes) {
+      const findAt = body.indexOf('find -P');
+      if (findAt >= 0) {
+        const from = body.lastIndexOf('\n', findAt) + 1;
+        const to = body.indexOf('\n', findAt);
+        const line = body.slice(from, to < 0 ? undefined : to);
+        const scoped = /other than `?\(root\)/.test(line);
+        const unconditional = /\balways\b/.test(line) && /\(root\)`?-only/.test(line);
+        if (scoped || !unconditional) {
+          out.push({
+            check: 'package-path-check',
+            file: f.rel,
+            line: lineOf(f.text, bodyStart(f.text) + findAt),
+            message: 'the `find -P` symlink check must be marked "always" and say it covers `(root)`-only projects, and must not be scoped to packages "other than (root)": it guards `<R>` for every project',
+          });
+        }
+      }
+    }
     const reruns = /`\/qf-run` Step 2/.exec(body);
     if (reruns && !removes && /re-?run/i.test(body) && !body.includes('package-path check')) {
       out.push({

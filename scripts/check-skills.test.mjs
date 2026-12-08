@@ -669,8 +669,16 @@ test('a framework bullet whose slug is not in framework-slugs.md is flagged', ()
 test('a skill that removes <R> paths without the package-path check is flagged', () => {
   const body = 'Run `rm -rf "<R>/junit"` before the run.';
   assert.ok(checksHit(plugin({ 'skills/x/SKILL.md': skill('x', body) })).includes('package-path-check'));
-  const ok = `${body} Package paths use only letters, digits, \`.\`, \`_\`, \`-\`, \`/\`, \`@\`, \`+\` and spaces; run \`realpath -- "<project-root>"\` and \`find -P "<project-root>/.qualflare" -type l\`.`;
+  const ok = `${body} Package paths use only letters, digits, \`.\`, \`_\`, \`-\`, \`/\`, \`@\`, \`+\` and spaces; run \`realpath -- "<project-root>"\`.\n\n2. **No symlinks (always, \`(root)\`-only projects included).** Run \`find -P "<project-root>/.qualflare" -type l\`.`;
   assert.ok(!checksHit(plugin({ 'skills/x/SKILL.md': skill('x', ok) })).includes('package-path-check'));
+});
+
+test('a find -P symlink check scoped to packages other than (root), or not marked always, is flagged', () => {
+  const base = (find) => `Run \`rm -rf "<R>/junit"\`. Only letters, digits; \`realpath --\`.\n\n${find}`;
+  const hit = (find) => checksHit(plugin({ 'skills/x/SKILL.md': skill('x', base(find)) })).includes('package-path-check');
+  assert.ok(hit('3. Check every package path other than `(root)`: run `find -P "<project-root>/.qualflare" -type l`.'));
+  assert.ok(hit('3. No symlinks. Run `find -P "<project-root>/.qualflare" -type l`.'));
+  assert.ok(!hit('3. **No symlinks (always, `(root)`-only projects included).** Run `find -P "<project-root>/.qualflare" -type l`.'));
 });
 
 test('a skill that reruns qf-run Step 2 without naming its package-path check is flagged', () => {

@@ -276,3 +276,28 @@ test('ci.yml pins every action to a commit SHA', () => {
   assert.ok(uses.length > 0);
   for (const u of uses) assert.match(u, /@[0-9a-f]{40}$/, u);
 });
+
+// Owner decision (final review): runner options are not pinned, and the docs say so.
+const RUNNER_OPTION_NOTE = [
+  '`/qf-run` and `/qf-fix` pre-approve test runners by program',
+  '`qf-cover` pre-approves `git diff` and `git status`',
+  'options after the program are not pinned',
+  '`go test -exec`',
+  '`pytest --basetemp`',
+  '`--outputFile`',
+  '`git diff --output`',
+  'already put code in the tests these commands run',
+  'review an unfamiliar repository before you run `/qf-run`',
+];
+
+test('README Security section states the accepted runner-option risk', () => {
+  const security = section(read('README.md'), '## Security');
+  assert.ok(security, 'README has a ## Security section');
+  for (const phrase of RUNNER_OPTION_NOTE) assert.ok(security.includes(phrase), `README Security does not say: ${phrase}`);
+});
+
+test('CLAUDE.md Permissions bullet states the accepted runner-option risk', () => {
+  const bullet = read('CLAUDE.md').split('\n').find((l) => l.startsWith('- **Permissions:**'));
+  assert.ok(bullet, 'CLAUDE.md has the Permissions bullet');
+  for (const phrase of RUNNER_OPTION_NOTE) assert.ok(bullet.includes(phrase), `CLAUDE.md Permissions does not say: ${phrase}`);
+});

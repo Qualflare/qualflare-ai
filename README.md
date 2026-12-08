@@ -81,7 +81,7 @@ Codex CLI and OpenCode share a small installer, run with `npx`. It needs Node 20
 The supported Codex install is the installer below, which registers the skills in `~/.agents/skills` and the hooks in `${CODEX_HOME:-~/.codex}/hooks.json`. Codex also has plugin marketplaces; this repository's marketplace file is written for Claude Code and omp, and installing it as a Codex plugin is not supported or tested.
 
 ```sh
-npx --yes github:Qualflare/qualflare-ai#v0.23.0 install --host codex
+npx --yes github:Qualflare/qualflare-ai#v0.24.0 install --host codex
 ```
 
 The installer lists each hook it added.
@@ -92,9 +92,9 @@ Then open Codex and trust the hooks in `/hooks`. Codex does not run a hook until
 
 **Update:** run the install command with the new version tag, then restart any open Codex session and re-trust the hooks in `/hooks`. Every upgrade changes the hook command, so Codex asks you to review them again. An open session keeps running the previous version's hook command until you restart it, so the installer keeps the previous version installed until your next install (or uninstall).
 
-**Uninstall:** `npx --yes github:Qualflare/qualflare-ai#v0.23.0 uninstall --host codex`
+**Uninstall:** `npx --yes github:Qualflare/qualflare-ai#v0.24.0 uninstall --host codex`
 
-To see what is installed: `npx --yes github:Qualflare/qualflare-ai#v0.23.0 status`
+To see what is installed: `npx --yes github:Qualflare/qualflare-ai#v0.24.0 status`
 
 **Good to know**
 
@@ -112,7 +112,7 @@ To see what is installed: `npx --yes github:Qualflare/qualflare-ai#v0.23.0 statu
 Qualflare supports OpenCode **2.4.3 or newer (v2 only)**. `opencode-ai@latest` on npm is still v1 and is not supported: if the `opencode` on your PATH reports an older version (1.x, or 2.x before 2.4.3), the installer stops with "OpenCode 2.4.3 or newer is required".
 
 ```sh
-npx --yes github:Qualflare/qualflare-ai#v0.23.0 install --host opencode
+npx --yes github:Qualflare/qualflare-ai#v0.24.0 install --host opencode
 ```
 
 This links the plugin into `${XDG_CONFIG_HOME:-~/.config}/opencode/plugins/qualflare-ai`. Then restart OpenCode's service (`opencode serve --service`): quit OpenCode and stop the background service first, because it keeps running after the TUI exits. Do this after every install or upgrade.
@@ -121,9 +121,9 @@ This links the plugin into `${XDG_CONFIG_HOME:-~/.config}/opencode/plugins/qualf
 
 **Update:** run the install command with the new version tag, then restart the service.
 
-**Uninstall:** `npx --yes github:Qualflare/qualflare-ai#v0.23.0 uninstall --host opencode`
+**Uninstall:** `npx --yes github:Qualflare/qualflare-ai#v0.24.0 uninstall --host opencode`
 
-To see what is installed: `npx --yes github:Qualflare/qualflare-ai#v0.23.0 status`
+To see what is installed: `npx --yes github:Qualflare/qualflare-ai#v0.24.0 status`
 
 **Good to know**
 

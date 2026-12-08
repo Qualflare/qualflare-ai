@@ -232,6 +232,12 @@ If your tests run with any of these, Qualflare has you covered.
 
 `qf-run` uploads to the environment named by `QF_ENVIRONMENT` if you set it, and otherwise to `development`, which every Qualflare project starts with. Qualflare rejects an environment name your project doesn't have.
 
+## Security
+
+`/qf-run` and `/qf-fix` pre-approve test runners by program (`go test`, `pytest`, `jest`, `vitest`, `mocha`, `cypress`, `playwright`, `wdio`, `bundle exec ...`), and `qf-cover` pre-approves `git diff` and `git status`. The skills' `allowed-tools` pin the program, not what follows it, so options after the program are not pinned: for example `go test -exec`, `pytest --basetemp`, `--outputFile` or `git diff --output` would run without a prompt. We accept this. Anyone who can plant an instruction in your repository, its test output or its reports can already put code in the tests these commands run, so pinning every option would add prompts without closing that door. Deletes (`rm`) are never pre-approved, and `/qf-run` checks package paths before it builds a command from them.
+
+If you did not write the repository, review an unfamiliar repository before you run `/qf-run`: read its tests, its test configuration and its CI files first.
+
 ## Troubleshooting
 
 Run `qf-doctor` first. It checks the things that break most often:

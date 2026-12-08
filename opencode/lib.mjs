@@ -5,8 +5,7 @@ import { nudgeMessage } from '../hooks/classify.mjs';
 import { QUALFLARE_ROOT } from '../lib/context.mjs';
 import { editsFromApplyPatch } from '../lib/edits.mjs';
 import { body, frontmatter } from '../lib/frontmatter.mjs';
-
-const lines = (s) => (typeof s === 'string' ? s.split('\n').length : Infinity);
+import { isTrivialChange } from '../lib/trivial.mjs';
 
 /** Edits made by a completed write/edit/patch tool call; [] for anything else. Never throws. */
 export function editsFromToolEvent(event, dir) {
@@ -19,7 +18,10 @@ export function editsFromToolEvent(event, dir) {
         return typeof input.path === 'string' ? [{ path: resolve(dir, input.path), trivial: false }] : [];
       case 'edit':
         return typeof input.path === 'string'
-          ? [{ path: resolve(dir, input.path), trivial: lines(input.oldString) <= 1 && lines(input.newString) <= 1 }]
+          ? [{
+              path: resolve(dir, input.path),
+              trivial: isTrivialChange({ oldText: input.oldString, newText: input.newString, replaceAll: input.replaceAll === true }),
+            }]
           : [];
       case 'patch':
         return editsFromApplyPatch(input.patchText, dir);

@@ -45,7 +45,7 @@ qf login <identifier>
 - Don't paste tokens or codes into the agent chat. The chat is sent to the model and saved in the session transcript.
 - Don't pass a token as a command-line argument. Shell history and the process list keep it.
 
-In a monorepo, each package gets its own identifier, so run `qf login` once per package. Sign-ins live in `~/.config/qualflare/config.toml` and renew themselves. Revoke one under Project Settings › Access Tokens › Connected apps. In CI, put a project access token in `QF_TOKEN` instead.
+In a monorepo, each package gets its own identifier, so run `qf login` once per package. Sign-ins live in `~/.config/qualflare/config.toml` and renew themselves. Revoke one under Project Settings > AI Harness & MCP > Connected Apps. In CI, put a project access token in `QF_TOKEN` instead.
 
 `QF_API_KEY` is no longer read by the CLI. Remove it from your environment if you have it set.
 
@@ -78,17 +78,19 @@ Codex CLI and OpenCode share a small installer, run with `npx`. It needs Node 20
 
 **Install**
 
+The supported Codex install is the installer below, which registers the skills in `~/.agents/skills` and the hooks in `${CODEX_HOME:-~/.codex}/hooks.json`. Codex also has plugin marketplaces; this repository's marketplace file is written for Claude Code and omp, and installing it as a Codex plugin is not supported or tested.
+
 ```sh
 npx --yes github:Qualflare/qualflare-ai#v0.23.0 install --host codex
 ```
 
-Codex CLI has no plugin install command, so the installer registers the skills in `~/.agents/skills` and the hooks in `${CODEX_HOME:-~/.codex}/hooks.json`. It lists each hook it added.
+The installer lists each hook it added.
 
 Then open Codex and trust the hooks in `/hooks`. Codex does not run a hook until you trust it, so review them there instead of accepting the one-keypress startup prompt blindly. Do this **before** you run `$qualflare:qf-init`. Until the hooks are trusted there is no Qualflare context in the session, and `$qualflare:qf-init` falls back to writing `CLAUDE.md`, which Codex does not read. (`$qualflare:qf-doctor` warns about this under "Session integration".)
 
 **Run a skill:** `$qualflare:qf-init`, `$qualflare:qf-cover` and so on. Codex lists the skills under the plugin namespace `qualflare:`, so type `$qf` and pick from the popup.
 
-**Update:** run the install command with the new version tag, then re-trust the hooks in `/hooks`. Every upgrade changes the hook command, so Codex asks you to review them again.
+**Update:** run the install command with the new version tag, then restart any open Codex session and re-trust the hooks in `/hooks`. Every upgrade changes the hook command, so Codex asks you to review them again. An open session keeps running the previous version's hook command until you restart it, so the installer keeps the previous version installed until your next install (or uninstall).
 
 **Uninstall:** `npx --yes github:Qualflare/qualflare-ai#v0.23.0 uninstall --host codex`
 
@@ -99,12 +101,15 @@ To see what is installed: `npx --yes github:Qualflare/qualflare-ai#v0.23.0 statu
 - Codex's default sandbox blocks network access. The first upload in `$qualflare:qf-run` (`qf <identifier> collect`) needs you to approve running it outside the sandbox, or to allow `qf` commands.
 - The installer only removes what it recorded as its own, and never touches your Codex `config.toml` or trust settings. It stops before writing anything if a `qf-*` skill name is taken by something it did not install, if `hooks.json` is not valid JSON in the Codex shape, or if you edited one of its installed files. It names the file: restore or remove it, then run the installer again.
 - If you change `CODEX_HOME` between installs, the installer removes its hooks from the old `hooks.json`.
+- The installer reads and writes only `hooks.json`; hooks you declare in an inline `[hooks]` table in `config.toml` are a separate layer it never sees, so do not copy the Qualflare hooks there as well, or they are declared twice.
+- Before each change to `hooks.json` the installer saves a copy next to it (`hooks.json.qualflare-backup-<time>`). It keeps the newest two, and uninstall lists the ones it left so you can delete them.
+- To give Codex the Qualflare MCP tools as well, run `codex mcp add qualflare --url https://api.qualflare.com/mcp`, then `codex mcp login qualflare` to sign in (on a machine without a browser add `--no-browser` and paste the redirect URL back). On the approval page, tick **Allow changes** only if the agent should change data.
 
 ### OpenCode
 
 **Install**
 
-Qualflare supports OpenCode **2.4.3 or newer (v2 only)**. `opencode-ai@latest` on npm is still v1 and is not supported: if the `opencode` on your PATH reports version 1.x, the installer stops with "OpenCode 2.x required".
+Qualflare supports OpenCode **2.4.3 or newer (v2 only)**. `opencode-ai@latest` on npm is still v1 and is not supported: if the `opencode` on your PATH reports an older version (1.x, or 2.x before 2.4.3), the installer stops with "OpenCode 2.4.3 or newer is required".
 
 ```sh
 npx --yes github:Qualflare/qualflare-ai#v0.23.0 install --host opencode
@@ -122,7 +127,9 @@ To see what is installed: `npx --yes github:Qualflare/qualflare-ai#v0.23.0 statu
 
 **Good to know**
 
+- The installer does not read `OPENCODE_CONFIG_DIR`: it always links the plugin into `${XDG_CONFIG_HOME:-~/.config}/opencode/plugins/`. OpenCode reads plugins only from `OPENCODE_CONFIG_DIR` when that is set, so the plugin does not load; unset it to use Qualflare.
 - The coverage reminder keeps its list of edited files in memory. If OpenCode unloads an idle plugin (after about 1 hour) or its service restarts, the reminder forgets the edits made before that point.
+- To give OpenCode the Qualflare MCP tools as well, run `opencode mcp add qualflare --global --url https://api.qualflare.com/mcp`, then `opencode mcp auth qualflare` to sign in; `opencode mcp list` shows the state. On the approval page, tick **Allow changes** only if the agent should change data.
 
 ### omp
 
@@ -144,7 +151,8 @@ omp plugin install qualflare@qualflare
 **Good to know**
 
 - A small omp extension (`omp/qualflare.mjs`) tells the skills where the project and plugin live, and shows the coverage reminder when a turn ends.
-- To give omp the Qualflare MCP tools as well, add the server with `/mcp add` (URL `https://api.qualflare.com/mcp`, type `http`), then sign in with `/mcp reauth <name>`.
+- The reminder counts edits made through `write`, `edit` (every edit mode) and `ast_edit`. Edits a `task` subagent makes are not counted, because omp does not report them to the extension. If the extension cannot tell which files an edit changed, it says once per session that the reminder may be missing.
+- To give omp the Qualflare MCP tools as well, run `/mcp add` and add `qualflare` as an `http` server at `https://api.qualflare.com/mcp`, then run `/mcp reauth qualflare` to sign in. Instead of the prompts you can put `{"mcpServers":{"qualflare":{"type":"http","url":"https://api.qualflare.com/mcp"}}}` in `~/.omp/agent/mcp.json` and run `/mcp reload`. On the approval page, tick **Allow changes** only if the agent should change data.
 
 ## Skills
 
@@ -184,7 +192,7 @@ The reminder is passive. It never blocks the session, sends a prompt, runs tests
 
 | Host | How it shows | Turn it on or off |
 |------|--------------|-------------------|
-| Claude Code | A Stop hook message | `/qf-hook on\|off` |
+| Claude Code | A Stop hook message, once per change set | `/qf-hook on\|off` |
 | Codex CLI | A hook message | `$qualflare:qf-hook on\|off` |
 | OpenCode | A toast | Pick `@qf-hook` from the `@` list, then type `on` or `off` |
 | omp | A notice when a turn ends | `/skill:qf-hook on\|off` |
@@ -217,12 +225,18 @@ If your tests run with any of these, Qualflare has you covered.
 .qualflare/
 ├── test-state.md    # framework and file-count context (commit)
 ├── config.json      # hook preference (commit)
-└── results/         # raw test-runner output uploaded by qf collect (gitignore)
+└── results/         # raw test-runner output uploaded by qf collect (gitignored)
 ```
 
-Add `.qualflare/results/` to your `.gitignore`. Commit the other two files: they give every session the context it needs without running setup again.
+`qf-init` adds `.qualflare/results/` to your `.gitignore`, between `# BEGIN qualflare-ai` and `# END qualflare-ai` lines; it never changes the lines outside them. Commit the other two files: they give every session the context it needs without running setup again.
 
 `qf-run` uploads to the environment named by `QF_ENVIRONMENT` if you set it, and otherwise to `development`, which every Qualflare project starts with. Qualflare rejects an environment name your project doesn't have.
+
+## Security
+
+`/qf-run` and `/qf-fix` pre-approve test runners by program (`go test`, `pytest`, `jest`, `vitest`, `mocha`, `cypress`, `playwright`, `wdio`, `bundle exec ...`), and `qf-cover` pre-approves `git diff` and `git status`. The skills' `allowed-tools` pin the program, not what follows it, so options after the program are not pinned: for example `go test -exec`, `pytest --basetemp`, `--outputFile` or `git diff --output` would run without a prompt. We accept this. Anyone who can plant an instruction in your repository, its test output or its reports can already put code in the tests these commands run, so pinning every option would add prompts without closing that door. Deletes (`rm`) are never pre-approved, and `/qf-run` checks package paths before it builds a command from them.
+
+If you did not write the repository, review an unfamiliar repository before you run `/qf-run`: read its tests, its test configuration and its CI files first.
 
 ## Troubleshooting
 
@@ -235,20 +249,26 @@ Run `qf-doctor` first. It checks the things that break most often:
 
 Most issues are a missing CLI or a missing `qf login`. Fix what the doctor flags and run it again.
 
+## Platforms
+
+macOS and Linux are tested. The Codex and OpenCode installer stops on Windows (`Windows is not supported yet`). Claude Code and omp install through their own marketplaces, so the installer is not involved; the hook commands quote their paths, but nothing here has been run on Windows.
+
+If you run the installer with `--host claude` or `--host omp`, it prints that host's marketplace commands (shown under [Install](#install)) and exits without changing anything.
+
 ## Tested hosts
 
 What was checked on the real hosts for this release. Anything in the last column has not been verified live on that host yet.
 
 | Host | Version tested | Date | Not verified yet |
 |------|----------------|------|------------------|
-| Claude Code | 2.1.284 | 2026-12-02 | Marketplace install (the run loaded the plugin from a local directory); the reminder repeats at every turn end until tests are written, as in 0.22.0 |
-| Codex CLI | 0.172.0 (app-server updated itself to 0.173.0 during the run) | 2026-12-03 | Versions newer than 0.173.0 |
+| Claude Code | 2.1.284 | 2026-12-02 | Marketplace install (the run loaded the plugin from a local directory); the once-per-change-set reminder, added after this run |
+| Codex CLI | 0.172.0 (app-server updated itself to 0.173.0 during the run) | 2026-12-03 | Versions newer than 0.173.0; Codex plugin marketplace |
 | OpenCode | 2.4.3 (v2 only) | 2026-12-03 | The reminder after GPT models' `patch` edits; running alongside the Codex install |
 | omp | 19.4.1 | 2026-12-03 | Install from the GitHub marketplace (the run used a local copy) |
 
 On all four hosts, on macOS, the run covered setup, coverage, run with upload, fix and rerun, doctor, and the reminder and its toggle. Codex CLI, OpenCode and omp also ran install and uninstall. Full detail is in the [v0.23.0 release notes](https://github.com/Qualflare/qualflare-ai/releases/tag/v0.23.0).
 
-Windows is not supported by the Codex and OpenCode installer. Hosted, IDE and desktop surfaces have not been tested.
+Hosted, IDE and desktop surfaces have not been tested.
 
 ## Contributing
 

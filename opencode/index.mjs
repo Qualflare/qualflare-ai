@@ -12,16 +12,20 @@ export default {
     const skills = loadSkills();
     const edits = new SessionEdits();
     const dirs = new Map();
-    const dirFor = async (sessionID) => {
+    // The session's directory, or undefined when ctx.session.get cannot resolve it
+    // (not cached: retry next time).
+    const sessionDir = async (sessionID) => {
       if (dirs.has(sessionID)) return dirs.get(sessionID);
       let dir;
       try {
         dir = (await ctx.session.get({ sessionID }))?.location?.directory;
       } catch { /* below */ }
-      if (typeof dir !== 'string' || !dir) return ctx.location.directory; // not cached: retry next time
+      if (typeof dir !== 'string' || !dir) return undefined;
       dirs.set(sessionID, dir);
       return dir;
     };
+    // Hooks fire in the session's own Location (O3), so its directory is a safe fallback there.
+    const dirFor = async (sessionID) => (await sessionDir(sessionID)) ?? ctx.location.directory;
 
     const registrations = [];
     registrations.push(await ctx.skill.transform((editor) => {
@@ -38,9 +42,12 @@ export default {
       } catch {}
     }));
     registrations.push(await ctx.rpc.register(QualflareRpc, {
+      // Any local client can call this RPC: a session the host cannot resolve gets nothing,
+      // never the instance's directory, and its recorded edits are left untouched.
       reminder: async ({ sessionID }) => {
         try {
-          const dir = await dirFor(sessionID);
+          const dir = await sessionDir(sessionID);
+          if (!dir) return { message: '' };
           return { message: stopHookEnabled(dir) ? edits.reminder(sessionID, OPENCODE_REMINDER_INVOKE) : '' };
         } catch {
           return { message: '' };

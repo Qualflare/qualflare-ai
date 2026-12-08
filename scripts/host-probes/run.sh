@@ -11,9 +11,9 @@
 # XDG_{CONFIG,DATA,STATE,CACHE}_HOME into it. The pinned host is installed into that
 # profile with npm. A payload-capturing probe (skill, hooks or plugin) is installed
 # there too. The script prints the manual steps, waits for you, and then diffs the
-# captured payload keys against tests/fixtures/hosts/<host>/. Nothing outside the
-# profile is written: your real ~/.codex, ~/.config/opencode and ~/.agents are
-# never touched. Delete the profile directory when you are done.
+# captured key paths and value types against tests/fixtures/hosts/<host>/. Nothing
+# outside the profile is written: your real ~/.codex, ~/.config/opencode and ~/.agents
+# are never touched. Delete the profile directory when you are done.
 set -euo pipefail
 
 CODEX_VERSION="0.172.0"
@@ -531,55 +531,13 @@ diff_keys() {
   local host="$1" profile="$2"
   [ -d "$profile/captured" ] || die "no captured/ directory in $profile"
   [ -d "$FIXTURES/$host" ] || die "no fixtures for $host in $FIXTURES"
-  node -e '
-    const fs = require("fs"), path = require("path");
-    const [host, fixtures, captured] = process.argv.slice(1);
-    const keyPaths = (value, prefix = "", out = new Set()) => {
-      if (Array.isArray(value)) { value.forEach((item) => keyPaths(item, prefix + "[]", out)); return out; }
-      if (value && typeof value === "object") {
-        for (const [key, child] of Object.entries(value)) { out.add(prefix + key); keyPaths(child, prefix + key + ".", out); }
-      }
-      return out;
-    };
-    const prefixFor = (name) => {
-      const base = name.replace(/\.json$/, "");
-      if (host === "codex") {
-        return { "session-start": "SessionStart-", "post-tool-use-ok": "PostToolUse-apply_patch-", "stop": "Stop-", "session-end": "SessionEnd-" }[base];
-      }
-      return base + "-";
-    };
-    const files = fs.readdirSync(captured).filter((file) => file.endsWith(".json"));
-    let problems = 0;
-    for (const fixture of fs.readdirSync(fixtures).filter((file) => file.endsWith(".json")).sort()) {
-      const prefix = prefixFor(fixture);
-      const expected = keyPaths(JSON.parse(fs.readFileSync(path.join(fixtures, fixture), "utf8")));
-      const matches = prefix ? files.filter((file) => file.startsWith(prefix)) : [];
-      if (matches.length === 0) { console.log(`NO CAPTURE  ${host}/${fixture}`); problems++; continue; }
-      for (const file of matches) {
-        let actual;
-        try { actual = keyPaths(JSON.parse(fs.readFileSync(path.join(captured, file), "utf8"))); }
-        catch (error) { console.log(`UNREADABLE  ${file}: ${error.message}`); problems++; continue; }
-        const missing = [...expected].filter((key) => !actual.has(key));
-        const extra = [...actual].filter((key) => !expected.has(key));
-        if (!missing.length && !extra.length) { console.log(`OK          ${host}/${fixture} <- ${file}`); continue; }
-        problems++;
-        console.log(`DIFFERENT   ${host}/${fixture} <- ${file}`);
-        if (missing.length) console.log(`  missing in capture: ${missing.join(", ")}`);
-        if (extra.length) console.log(`  extra in capture:   ${extra.join(", ")}`);
-      }
-    }
-    if (host === "codex") {
-      const patches = files.filter((file) => file.startsWith("PostToolUse-apply_patch-")).length;
-      console.log(`\nC3: ${patches} apply_patch PostToolUse capture(s). Compare with the number of SUCCESSFUL apply_patch calls you saw.`);
-    }
-    console.log(`\nOther captures (not diffed) are in ${captured}. Record results in docs/host-contracts.md.`);
-    process.exit(problems ? 1 : 0);
-  ' "$host" "$FIXTURES/$host" "$profile/captured"
+  # Key paths and value types; a null on either side matches any type (shape.mjs).
+  node "$REPO_ROOT/scripts/host-probes/shape.mjs" "$host" "$FIXTURES/$host" "$profile/captured"
 }
 
 wait_and_diff() {
   local host="$1"
-  echo "Press Enter here after finishing the steps to diff captured keys (Ctrl+C to stop; re-run later with:"
+  echo "Press Enter here after finishing the steps to diff captured shapes (Ctrl+C to stop; re-run later with:"
   echo "  bash scripts/host-probes/run.sh diff $host \"$PROFILE\")"
   read -r _
   diff_keys "$host" "$PROFILE" || true

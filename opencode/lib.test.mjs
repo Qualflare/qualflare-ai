@@ -1,32 +1,36 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SessionEdits, editsFromToolEvent, loadSkills, registerSkills } from './lib.mjs';
 import { OPENCODE_REMINDER_INVOKE } from '../lib/context.mjs';
+import { QualflareRpc } from './rpc.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const fixture = (n) => JSON.parse(readFileSync(join(repoRoot, 'tests/fixtures/hosts/opencode', `${n}.json`), 'utf8'));
+const fixture = (file) => JSON.parse(readFileSync(join(repoRoot, 'tests/fixtures/hosts/opencode', file), 'utf8'));
 const DIR = '/home/dev/shop';
 
 test('write', () => {
-  assert.deepEqual(editsFromToolEvent(fixture('execute-after-write-ok'), DIR), [{ path: '/home/dev/shop/src/discount.js', trivial: false }]);
+  assert.deepEqual(editsFromToolEvent(fixture('execute-after-write-ok.json'), DIR), [{ path: '/home/dev/shop/src/discount.js', trivial: false }]);
 });
 
 test('edit with one-line replace is trivial', () => {
-  assert.deepEqual(editsFromToolEvent(fixture('execute-after-edit-ok'), DIR), [{ path: '/home/dev/shop/src/cart.js', trivial: true }]);
+  assert.deepEqual(editsFromToolEvent(fixture('execute-after-edit-ok.json'), DIR), [{ path: '/home/dev/shop/src/cart.js', trivial: true }]);
 });
 
 test('patch (GPT family)', () => {
-  assert.deepEqual(editsFromToolEvent(fixture('execute-after-patch-ok'), DIR), [
+  assert.deepEqual(editsFromToolEvent(fixture('execute-after-patch-ok.json'), DIR), [
     { path: '/home/dev/shop/src/tax.js', trivial: false },
     { path: '/home/dev/shop/src/cart.js', trivial: true },
   ]);
 });
 
 test('failed calls record nothing', () => {
-  for (const n of ['write', 'edit', 'patch']) assert.deepEqual(editsFromToolEvent(fixture(`execute-after-${n}-failed`), DIR), []);
+  for (const n of ['execute-after-write-failed.json', 'execute-after-edit-failed.json', 'execute-after-patch-failed.json']) {
+    assert.deepEqual(editsFromToolEvent(fixture(n), DIR), [], n);
+  }
 });
 
 test('other tools and malformed events yield []', () => {
@@ -92,10 +96,45 @@ test('loadSkills reads the eight skills', () => {
     "Toggle the Qualflare Stop hook on or off. The Stop hook is a passive nudge that suggests /qf-cover after sessions where source files changed without test updates. Pass 'on' or 'off'.");
 });
 
+test('loadSkills registers a CRLF skill with its description', () => {
+  const root = mkdtempSync(join(tmpdir(), 'qf-crlf-'));
+  try {
+    mkdirSync(join(root, 'skills', 'qf-run'), { recursive: true });
+    writeFileSync(join(root, 'skills', 'qf-run', 'SKILL.md'),
+      '---\r\nname: qf-run\r\ndescription: >\r\n  Run the tests\r\n  and upload.\r\n---\r\n\r\n# Run\r\n');
+    const [skill, ...rest] = loadSkills(root);
+    assert.equal(rest.length, 0);
+    assert.equal(skill.name, 'qf-run');
+    assert.equal(skill.description, 'Run the tests and upload.');
+    assert.equal(skill.content, '# Run\n');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('registerSkills adds each skill unchanged', () => {
   const added = [];
   const skills = loadSkills(repoRoot);
   registerSkills({ add: (s) => added.push(s) }, skills);
   assert.equal(added.length, 8);
   added.forEach((s, i) => assert.equal(s, skills[i]));
+});
+
+test('SessionEdits drops the oldest edits beyond maxEdits', () => {
+  const s = new SessionEdits({ maxEdits: 2 });
+  // The oldest edit is a test file, which alone would suppress the reminder.
+  s.record('a', big('/p/src/cart.test.js'));
+  s.record('a', big('/p/src/a.js'));
+  s.record('a', [...big('/p/src/b.js'), ...big('/p/src/c.js')]);
+  assert.match(s.reminder('a', OPENCODE_REMINDER_INVOKE), /: 2 source file\(s\)/);
+});
+
+test('the reminder RPC input schema requires exactly sessionID', () => {
+  const input = QualflareRpc.methods.reminder.input;
+  assert.equal(input.type, 'object');
+  assert.deepEqual(input.required, ['sessionID']);
+  assert.deepEqual(input.properties, { sessionID: { type: 'string' } });
+  assert.equal(input.additionalProperties, false);
+  // The TUI sends { sessionID } taken from the live event (O5).
+  assert.deepEqual(Object.keys(fixture('execution-succeeded.json').data), ['sessionID']);
 });

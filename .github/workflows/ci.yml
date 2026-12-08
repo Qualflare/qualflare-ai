@@ -11,10 +11,23 @@ on:
     - cron: "17 6 * * 1"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   validate:
-    name: Validate plugin
+    name: Validate plugin (Node ${{ matrix.node }}, qf ${{ matrix.qf-ref }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The main leg may use CLI changes that are not released yet: it does not
+    # block pull requests, but the weekly run still fails on drift.
+    continue-on-error: ${{ matrix.qf-ref == 'main' && github.event_name != 'schedule' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
+        # latest-release: the newest qualflare-cli tag, which users install.
+        qf-ref: [latest-release, main]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -25,6 +38,12 @@ jobs:
         with:
           repository: qualflare/qualflare-cli
           path: qualflare-cli
+          fetch-depth: 0
+
+      - name: Check out the newest qualflare-cli tag
+        if: matrix.qf-ref == 'latest-release'
+        working-directory: qualflare-cli
+        run: git checkout "$(git describe --tags --abbrev=0)"
 
       - name: Set up Go
         uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
@@ -35,7 +54,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: "20"
+          node-version: ${{ matrix.node }}
 
       - name: Validate plugin.json and marketplace.json
         working-directory: qualflare-ai
@@ -63,9 +82,15 @@ jobs:
       # chat or argv, runner output formats, unsupported flags, ...).
       - name: Check skills
         working-directory: qualflare-ai
-        run: |
-          node scripts/check-skills.mjs
-          node --test scripts/check-skills.test.mjs
+        run: node scripts/check-skills.mjs
+
+      - name: Parse the host probe script
+        working-directory: qualflare-ai
+        run: bash -n scripts/host-probes/run.sh
+
+      - name: Shellcheck
+        working-directory: qualflare-ai
+        run: shellcheck -S warning scripts/*.sh scripts/host-probes/run.sh
 
       - name: Install qf CLI
         working-directory: qualflare-cli
@@ -73,6 +98,18 @@ jobs:
 
       - name: Smoke-test qf CLI
         run: qf version
+
+      # check-qf-commands needs the CLI release that added --allow-empty (D9). A
+      # checkout without the flag (an older tag) skips it; once that release is
+      # tagged, every leg runs it.
+      - name: Does the CLI have --allow-empty?
+        id: cliflag
+        run: if git -C qualflare-cli grep -q allow-empty -- cmd; then echo has=true >> "$GITHUB_OUTPUT"; fi
+
+      # The qf commands, flags and output markers the skills use exist in the CLI.
+      - name: Check skill qf commands against the CLI
+        if: steps.cliflag.outputs.has == 'true'
+        run: node qualflare-ai/scripts/check-qf-commands.mjs --bin /usr/local/bin/qf --cli-dir qualflare-cli
 
       # Every /qf-run runner row has a fixture in its parser's format
       # (enforced by check-skills); this proves the CLI parses each one.

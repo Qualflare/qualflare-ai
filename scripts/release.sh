@@ -17,11 +17,21 @@ if ! [[ "$NEW_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   exit 1
 fi
 
-echo "==> Checking for uncommitted changes..."
-if ! git diff --quiet || ! git diff --cached --quiet; then
-  echo "Error: working tree has uncommitted changes. Commit or stash first." >&2
-  exit 1
-fi
+# Public repo: the release commit and tag are always qfroot's, whatever git config says.
+QFROOT=(-c user.name=qfroot -c user.email=336645545+qfroot@users.noreply.github.com)
+
+echo "==> Checking branch, working tree, origin/main, tag and version order..."
+# Plain assignments, so set -e stops the release if any git command fails.
+git fetch origin main
+CURRENT="$(node -p "require('./package.json').version")"
+BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+STATUS="$(git status --porcelain)"
+HEAD_SHA="$(git rev-parse HEAD)"
+ORIGIN_SHA="$(git rev-parse origin/main)"
+TAG_SHA="$(git rev-parse -q --verify "refs/tags/v$NEW_VERSION" || true)"
+node scripts/release-guards.mjs check \
+  --version="$NEW_VERSION" --current="$CURRENT" --branch="$BRANCH" --status="$STATUS" \
+  --head="$HEAD_SHA" --origin-main="$ORIGIN_SHA" --tag="$TAG_SHA"
 
 echo "==> Validating framework slugs..."
 bash scripts/check-slugs.sh
@@ -62,14 +72,20 @@ obj.version = process.argv[1];
 fs.writeFileSync(p, JSON.stringify(obj, null, 2) + '\\n');
 " "$NEW_VERSION"
 
+echo "==> Bumping install pins in README.md and .claude-plugin/marketplace.json to v$NEW_VERSION..."
+node scripts/release-guards.mjs bump-pins "$NEW_VERSION" README.md .claude-plugin/marketplace.json
+
+echo "==> Re-validating manifests after the bump..."
+node scripts/validate-manifests.mjs
+
 echo "==> Staging changed files..."
-git add .claude-plugin/plugin.json .claude-plugin/marketplace.json package.json
+git add .claude-plugin/plugin.json .claude-plugin/marketplace.json package.json README.md
 
-echo "==> Committing release..."
-git commit -m "chore: release v$NEW_VERSION"
+echo "==> Committing release as qfroot..."
+git "${QFROOT[@]}" commit -m "chore: release v$NEW_VERSION"
 
-echo "==> Tagging v$NEW_VERSION..."
-git tag "v$NEW_VERSION"
+echo "==> Tagging v$NEW_VERSION (annotated, as qfroot)..."
+git "${QFROOT[@]}" tag -a "v$NEW_VERSION" -m "v$NEW_VERSION"
 
 echo ""
 echo "Release v$NEW_VERSION ready."

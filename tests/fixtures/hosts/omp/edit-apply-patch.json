@@ -1,0 +1,8 @@
+{
+  "type": "toolCall",
+  "id": "call_edit_ap_1",
+  "name": "edit",
+  "arguments": {
+    "input": "*** Begin Patch\n*** Update File: src/cart/total.ts\n@@ export function total(items) {\n-  return items.reduce((sum, item) => sum + item.price, 0);\n+  return items.reduce(\n+    (sum, item) => sum + item.price * item.quantity,\n+    0,\n+  );\n*** End Patch"
+  }
+}

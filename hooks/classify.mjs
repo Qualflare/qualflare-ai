@@ -15,6 +15,10 @@ export const TEST_PATTERNS = [
   /[^/\\]+_test\.py$/,
   /[/\\]spec[/\\].+_spec\.rb$/,
   /[/\\]tests[/\\].+Test\.php$/,
+  /[^/\\]+(?:Test|Tests)\.(?:java|kt)$/, // FooTest.java, FooTests.kt
+  /[/\\]src[/\\]test[/\\]/,               // Maven/Gradle src/test/
+  /[/\\]tests[/\\].+\.rs$/,               // Rust integration tests
+  /\.cy\.[mc]?[jt]sx?$/,                  // Cypress specs outside cypress/
 ];
 export const CONFIG_PATTERNS = [
   /(^|[/\\])[^/\\]+\.config\.(?:[mc]?[jt]sx?|json)$/,     // vite.config.ts, babel.config.json

@@ -12,7 +12,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-01-native-codex-opencode-design.md` (read its "Planning refinements" section first).
 
-**Base:** `origin/main` 0006110 of `Qualflare/qualflare-ai`, checkout `/Users/ibrahim/checkouts/qualflare-ai-native-hosts`. The user's local clone `/Users/ibrahim/Astrais/qualflare-ai` has diverged (13 ahead, 45 behind) — never touch it.
+**Base:** `origin/main` 0006110 of `Qualflare/qualflare-ai`, checkout `~/checkouts/qualflare-ai-native-hosts`. The user's local clone `~/Astrais/qualflare-ai` has diverged (13 ahead, 45 behind) — never touch it.
 
 ## Global Constraints
 

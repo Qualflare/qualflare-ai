@@ -162,7 +162,7 @@ Every skill runs from your agent's chat. There are no config files to edit.
 |-------|----------------|-----------|
 | `qf-init` | Once, to set up a project. Detects frameworks, counts test files and optionally turns on the coverage reminder | none |
 | `qf-cover` | After writing code. Generates tests for the source files you just changed | `[path or glob]` |
-| `qf-run` | When you're ready to verify. Runs your test suite and uploads the results to Qualflare. To upload a report file you produced yourself, pass it with its slug, e.g. `qf-run zap-report.json zap` | `[slug, path, or report-path slug]` |
+| `qf-run` | When you're ready to verify. Runs your test suite and uploads the results to Qualflare. To upload a report file you produced yourself, pass it with its slug, e.g. `qf-run zap-report.json zap`. An Xcode `.xcresult` bundle needs no slug | `[slug, path, or report-path slug]` |
 | `qf-fix` | When tests are red. Analyzes the last run and patches your code until the tests pass. For tests that failed somewhere else, such as in CI, pass the launch number: `qf-fix 42` | `[launch number] [slug or path]` |
 | `qf-doctor` | When something feels wrong. Checks the CLI, auth, config, slug drift and file-count drift | none |
 | `qf-update` | When you've added test files. Refreshes the counts without re-running setup | `[slug or path]` |
@@ -213,7 +213,7 @@ If your tests run with any of these, Qualflare has you covered.
 
 **Generic:** `junit` (any JUnit XML) · `ctrf` ([Common Test Report Format](https://ctrf.io) JSON) · `qualflare-json` (output of Qualflare's own reporters)
 
-`qf-run` runs `jest`, `mocha`, `python`, `golang`, `playwright`, `cypress`, `rspec`, `phpunit`, `junit` (Maven/Gradle) and `cucumber` for you, writing each in the report format the Qualflare CLI parses. Cypress reports are Mochawesome JSON, so add `mochawesome` as a dev dependency. For every other framework, produce the tool's report yourself and upload it with `qf-run <report-path> <slug>`.
+`qf-run` runs `jest`, `mocha`, `python`, `golang`, `playwright`, `cypress`, `rspec`, `phpunit`, `junit` (Maven/Gradle) and `cucumber` for you, writing each in the report format the Qualflare CLI parses. Cypress reports are Mochawesome JSON, so add `mochawesome` as a dev dependency. For every other framework, produce the tool's report yourself and upload it with `qf-run <report-path> <slug>`. An Xcode result bundle needs no slug: `qf-run TestResults.xcresult`, with `qf` 0.9.4 or later on a Mac with Xcode 16 or later.
 
 `qf-init` records Vitest packages under the `jest` slug, which reads the same report. Multi-framework monorepos work too: `qf-init` detects each workspace and tracks them separately.
 

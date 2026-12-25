@@ -50,7 +50,8 @@ Where `cwd` = `<project-root>` for `(root)`, or `<project-root>/<package-path>` 
 4. The first token is clearly a report → **report-upload mode**. Go to "Report-upload mode" below and skip Step 2. A token is clearly a report when it is (paths relative to `<project-root>` or absolute; check with Read or Glob):
    - an existing **file**, or
    - a **glob** that matches at least one file, or
-   - an existing **directory** *and* a second token that is a slug listed in `<qualflare-root>/skills/qf-init/references/framework-slugs.md`. For a directory without that second token, ask first: "`<token>` is a directory. Upload the reports inside it to Qualflare? If so, which framework produced them?" — and enter report-upload mode only if the user confirms.
+   - an existing directory whose name ends in `.xcresult`: an Xcode result bundle, one report whose slug is always `xctest`, or
+   - any other existing **directory** *and* a second token that is a slug listed in `<qualflare-root>/skills/qf-init/references/framework-slugs.md`. For a directory without that second token, ask first: "`<token>` is a directory. Upload the reports inside it to Qualflare? If so, which framework produced them?" — and enter report-upload mode only if the user confirms.
 5. Otherwise the first token is a framework slug: keep only items whose `slug` matches.
 
 If the filtered queue is empty, tell the user:
@@ -62,9 +63,9 @@ Then stop.
 
 Use this mode to upload a report that `/qf-run` has no runner command for (see "Frameworks without a runner command" in Step 2), or any report the user already has.
 
-1. **Slug.** If a second token is present and it is a slug listed in `<qualflare-root>/skills/qf-init/references/framework-slugs.md`, use it. Otherwise run `qf validate "<report-path>"` — for a directory or glob, pass the matching files instead, because `qf validate` does not expand them itself. It parses locally, needs no login, and prints `valid (<slug>, N tests)` for each file it recognises and propose the detected slug to the user. Ask the user to confirm or correct the slug before uploading.
+1. **Slug.** An `.xcresult` bundle is always `xctest`: do not ask. Otherwise, if a second token is present and it is a slug listed in `<qualflare-root>/skills/qf-init/references/framework-slugs.md`, use it. If not, run `qf validate "<report-path>"` — for a directory or glob, pass the matching files instead, because `qf validate` does not expand them itself. It parses locally, needs no login, and prints `valid (<slug>, N tests)` for each file it recognises and propose the detected slug to the user. Ask the user to confirm or correct the slug before uploading.
 2. **Identifier.** If `## Packages` has one row, use its identifier. Otherwise use the row whose `Path` is the longest prefix of the report's path relative to `<project-root>`. If none matches, list the identifiers from `## Packages` and ask the user which project the report belongs to.
-3. **Upload.** Build a one-item upload list `{ package, identifier, slug, resultPath: <report-path> }`, run Step 1b for its identifier, and continue at Step 3. For a directory of JSON reports pass the directory itself (the CLI uploads every `*.json` directly inside it). For a directory of XML reports pass a quoted glob such as `"<dir>/*.xml"` (the CLI expands globs itself). In Step 4, print only the upload outcome for this report — there are no pass/fail counts from a run.
+3. **Upload.** Build a one-item upload list `{ package, identifier, slug, resultPath: <report-path> }`, run Step 1b for its identifier, and continue at Step 3. For a directory of JSON reports pass the directory itself (the CLI uploads every `*.json` directly inside it). For a directory of XML reports pass a quoted glob such as `"<dir>/*.xml"` (the CLI expands globs itself). For an `.xcresult` bundle pass the bundle itself, never files from inside it, and add the platform to the upload: `--platform ios` for tests on an iOS Simulator or device, `--platform desktop` for tests of a macOS app. If neither the project (for example the `-destination` in its CI files, or the identifier) nor the conversation shows which one it is, ask: with neither the flag nor `QF_PLATFORM`, the launch is labelled `api`. If `qf version` in Step 1b prints a version older than 0.9.4, that `qf` cannot read a bundle: tell the user to update it from the download page named in Step 1b, and stop. In Step 4, print only the upload outcome for this report — there are no pass/fail counts from a run.
 
 ---
 
@@ -216,13 +217,17 @@ A file from `core/target/surefire-reports/TEST-com.acme.FooTest.xml` lands as `<
 | `newman` | Newman JSON reporter output |
 | `k6` | k6 JSON end-of-test summary |
 | `testng`, `maestro`, `espresso` | JUnit XML |
-| `xctest` | JUnit XML (e.g. `xcodebuild test … \| xcbeautify --report junit`, or `xcpretty -r junit`). **Not** an `.xcresult` bundle: `qf collect` treats a directory as a folder of `*.json` reports and rejects the bundle. Convert it to JUnit XML first. |
+| `xctest` | Xcode `.xcresult` bundle, or JUnit XML (see the xctest note) |
 | `zap` | OWASP ZAP JSON report |
 | `trivy` | Trivy JSON output |
 | `snyk` | Snyk JSON test output |
 | `sonarqube` | SonarQube issues export (JSON) |
 
 > "I detected `<slug>` in your project but don't run it automatically. Produce a `<format>` report with the tool, then upload it with `/qf-run <report-path> <slug>`."
+
+**xctest note:** for `xctest`, say this instead:
+
+> "I detected `xctest` in your project but don't run it automatically. Run `xcodebuild test … -resultBundlePath TestResults.xcresult`, then upload the bundle with `/qf-run TestResults.xcresult`. `xcodebuild` does not overwrite an existing bundle, so delete the old one first. Reading a bundle needs `qf` 0.9.4 or later and a Mac with Xcode 16 or later. To upload from another machine, convert the bundle on the Mac that ran the tests with `xcresultparser -o junit TestResults.xcresult > junit.xml` (`brew install xcresultparser`), then run `/qf-run junit.xml xctest`. The XML has no steps, attachments or separate retry attempts."
 
 **Continue-on-error:** If a test run command exits non-zero due to **test failures** (not a missing tool or configuration error), note the failure, record it for the summary, and **continue** to the next item in the queue. Do not abort the entire run for test failures.
 
@@ -252,7 +257,7 @@ qf <identifier> collect "<result-path>" \
   --commit "<commit>"
 ```
 
-- `<result-path>` is the file for file results. For `cypress` pass the directory `"<R>/cypress"` (the CLI uploads every `*.json` inside it as one launch). For `junit` pass the quoted glob `"<R>/junit/*.xml"` (the CLI expands the glob itself and uploads all files as one launch).
+- `<result-path>` is the file for file results. For `cypress` pass the directory `"<R>/cypress"` (the CLI uploads every `*.json` inside it as one launch). For `junit` pass the quoted glob `"<R>/junit/*.xml"` (the CLI expands the glob itself and uploads all files as one launch). For an `.xcresult` bundle pass the bundle itself and the `--platform` from report-upload mode.
 - Omit `--branch` or `--commit` if the corresponding git command failed, and `--branch` also for a name with other characters (above).
 - **Do not pass `--environment`.** The CLI then uses `$QF_ENVIRONMENT` if the user has set it, and otherwise `development`, which every Qualflare project is created with. The server rejects an environment name the project does not have, so never invent one (such as `local` or `ci`).
 - Do not pass `--allow-empty` unless the user asked.

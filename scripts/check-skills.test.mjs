@@ -280,16 +280,29 @@ test('the cypress fixture holds two same-named specs kept apart by overwrite=fal
   }
 });
 
-// `qf collect` expands any directory argument to its top-level *.json files and
-// errors when there are none (qualflare-cli expandDirectories), so an .xcresult
-// bundle — a directory with no top-level JSON — never reaches the xctest parser.
-test('qf-run does not offer an .xcresult bundle as an uploadable xctest report', async () => {
-  const { readFileSync } = await import('node:fs');
-  const row = readFileSync(join(REPO, 'skills/qf-run/SKILL.md'), 'utf8').split('\n').find((l) => l.startsWith('| `xctest` |'));
-  assert.ok(row, 'qf-run has an xctest format row');
-  assert.doesNotMatch(row, /\bor an `\.xcresult` bundle/);
-  assert.match(row, /JUnit XML/);
-  assert.match(row, /\*\*Not\*\* an `\.xcresult` bundle/);
+// Since qf 0.9.4 `qf collect` and `qf validate` read an .xcresult bundle, a
+// directory, as one xctest report on a Mac with Xcode 16 or later.
+test('qf-run takes an .xcresult bundle as one xctest report', () => {
+  const text = readFileSync(join(REPO, 'skills/qf-run/SKILL.md'), 'utf8');
+  const line = (start) => text.split('\n').find((l) => l.trimStart().startsWith(start)) ?? assert.fail(`no line starts with ${start}`);
+
+  // The cell fills <format> in the message below the table, so it stays a short name.
+  assert.equal(line('| `xctest` |'), '| `xctest` | Xcode `.xcresult` bundle, or JUnit XML (see the xctest note) |');
+  const note = text.slice(text.indexOf('**xctest note:**'), text.indexOf('**Continue-on-error:**'));
+  assert.match(note, /-resultBundlePath TestResults\.xcresult/);
+  assert.match(note, /`qf` 0\.9\.4 or later and a Mac with Xcode 16 or later/);
+  assert.match(note, /does not overwrite an existing bundle/);
+  assert.match(note, /on the Mac that ran the tests.*`xcresultparser -o junit TestResults\.xcresult > junit\.xml`/, 'conversion needs Xcode too');
+  assert.doesNotMatch(text, /rejects the bundle|\*\*Not\*\* an `\.xcresult`/);
+
+  // The bundle is a directory, but one report: no question about its slug, no glob, no files from inside it.
+  assert.match(line('- an existing directory whose name ends in `.xcresult`'), /always `xctest`/);
+  assert.match(line('1. **Slug.**'), /`\.xcresult` bundle is always `xctest`/);
+  const upload = line('3. **Upload.**');
+  assert.match(upload, /`\.xcresult` bundle[^.]*pass the bundle itself/);
+  // Simulator tests run on the Mac too, so "ran on the Mac" does not tell the two apart.
+  assert.match(upload, /`--platform ios` for tests on an iOS Simulator or device, `--platform desktop` for tests of a macOS app/);
+  assert.match(upload, /older than 0\.9\.4/);
 });
 
 test('copying only the root module\'s JUnit reports is flagged', () => {

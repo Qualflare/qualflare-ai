@@ -46,7 +46,7 @@ jobs:
         run: git checkout "$(git describe --tags --abbrev=0)"
 
       - name: Set up Go
-        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           # Track the CLI's own toolchain instead of a hard-coded version.
           go-version-file: qualflare-cli/go.mod

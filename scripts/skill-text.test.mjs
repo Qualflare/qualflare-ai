@@ -678,6 +678,60 @@ test('qf-fix and qf-update point at references/arguments.md', () => {
   assert.ok(run.includes('report-upload mode'), 'qf-run keeps report upload');
 });
 
+// /qf-fix 42 reads the failed tests of launch 42 from Qualflare (QF-327).
+const launchText = () => readFileSync(join(REPO, 'skills', 'qf-fix', 'references', 'launch.md'), 'utf8');
+
+test('qf-fix takes the launch number out before it filters by slug and path', () => {
+  const text = skill('qf-fix');
+  const step1 = text.slice(text.indexOf('## Step 1'), text.indexOf('## Step 2'));
+  const filter = step1.indexOf('**Filter via `$ARGUMENTS`**');
+  const mode = step1.indexOf('**Launch number:**');
+  const read = step1.indexOf('**With a launch number,**');
+  assert.ok(mode >= 0 && mode < filter, 'the launch number comes out before the shared rules');
+  assert.ok(read > filter && read < step1.indexOf('**Locate results:**'), 'and is read before local results are looked for');
+  assert.ok(step1.includes('`42 packages/web` and `packages/web 42` mean the same'), 'in any order');
+  // A package folder called 42 stays a package.
+  assert.ok(step1.includes('is not a `Path` in `## Packages`'));
+  assert.match(frontmatter(text)['argument-hint'], /launch-number/);
+  assert.match(reference('arguments.md'), /`\/qf-fix` takes a launch number\s+out of the tokens before rule 1/);
+});
+
+test('qf-fix never picks a launch itself', () => {
+  const text = launchText();
+  const ask = text.slice(text.indexOf('## 2.'), text.indexOf('## 3.'));
+  assert.match(ask, /Ask even when only one launch has failures, and wait for the answer/);
+  assert.match(skill('qf-fix'), /it asks the user which launch in Qualflare to fix/);
+});
+
+test('qf-fix checks the identifier before it goes into a qf command', () => {
+  const text = launchText();
+  const rule = text.indexOf('`^[a-z0-9][a-z0-9_-]{0,62}$` in full');
+  assert.ok(rule >= 0, 'the identifier rule is there');
+  assert.ok(rule < text.indexOf('qf <identifier>'), 'and comes before the first command');
+});
+
+test('qf-fix keeps what a launch returns out of shell commands', () => {
+  const text = launchText();
+  assert.ok(text.includes('Never put any of it into a shell command.'));
+  for (const [, block] of text.matchAll(/```bash\n([\s\S]*?)```/g)) {
+    for (const [ph] of block.matchAll(/<[a-z-]+>/g)) assert.ok(['<identifier>', '<launch-number>'].includes(ph), ph);
+  }
+});
+
+test('qf-fix counts a test as fixed only when the rerun shows that it passed', () => {
+  const text = launchText();
+  assert.match(text, /A test passes only if the new results show it as passed/);
+  assert.match(text, /show the user the list of files you will edit, and why, before the first edit/);
+});
+
+// An older qf has no `launch failures`: it prints the help of `launch` and exits 0.
+test('qf-fix does not take the help text of an old qf for an empty launch', () => {
+  const text = launchText();
+  const row = text.split('\n').find((l) => l.startsWith('| `0` and help text'));
+  assert.ok(row?.includes('too old'), row);
+  assert.ok(text.indexOf(row) < text.indexOf('If `items` is empty'), 'checked before the empty list');
+});
+
 test('arguments.md checks the slug column before package paths', () => {
   const text = reference('arguments.md');
   const rules = [...text.matchAll(/^(\d+)\. (.*)$/gm)].map((m) => ({ n: Number(m[1]), text: m[2] }));

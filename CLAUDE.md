@@ -19,7 +19,7 @@ qualflare-ai/
 │   │       └── arguments.md         # The one argument rule /qf-run, /qf-fix and /qf-update apply (slug first, then package path)
 │   ├── qf-cover/  # Generate tests for changed source files
 │   ├── qf-run/  # Run tests + qf <identifier> collect
-│   ├── qf-fix/  # Fix failing tests from last run
+│   ├── qf-fix/  # Fix failing tests from the last run, or from a launch (references/launch.md)
 │   ├── qf-doctor/  # Health check: CLI, auth, config, drift
 │   ├── qf-update/  # Refresh file counts in test-state.md
 │   ├── qf-state/ # Inspect current state

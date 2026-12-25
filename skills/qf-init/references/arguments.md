@@ -12,4 +12,5 @@ tokens, then check these rules in order and use the first that matches:
 4. Otherwise there is no match: tell the user that nothing matches the arguments, list the available slugs (the `Slug` column of `## Frameworks in use`) and package paths (the `Path` column of `## Packages`), and stop.
 
 A skill with an argument mode of its own (`/qf-run` uploads a report path)
-checks that mode after rule 3 and before rule 4.
+checks that mode after rule 3 and before rule 4. `/qf-fix` takes a launch number
+out of the tokens before rule 1.

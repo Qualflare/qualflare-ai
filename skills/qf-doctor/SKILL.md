@@ -50,6 +50,8 @@ This step depends on the per-package identifiers in `## Packages` of `test-state
 - If `test-state.md` exists but the `## Packages` table is absent or has no rows, emit a single result entry: status `error` — label "Auth", detail "no `## Packages` table in test-state.md", fix `/qf-init`. Then skip the per-identifier loop below.
 - Otherwise, parse `## Packages` to get the list of `Identifier` values and continue.
 
+**Check each identifier before using it.** Every `Identifier` in `## Packages` must match `^[a-z0-9][a-z0-9_-]{0,62}$` in full (the format `qf login` accepts). Check each one by reading it, before any command. For one that does not match, never put it in a command, not even one you suggest to the user, and leave it out of the rest of this step. Emit one entry for it instead: status `error`, label "Auth", detail "the identifier for `<package-path>` is not valid", fix "correct it in `.qualflare/test-state.md`".
+
 Run:
 ```bash
 qf projects

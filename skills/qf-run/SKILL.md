@@ -32,6 +32,8 @@ Stop here — do not proceed without the state file.
 
 **Parse `## Packages` table**: build a map of `path → identifier` from the `Path` and `Identifier` columns. If the `## Packages` table is absent, stop and tell the user to run `/qf-init` to refresh the state file.
 
+**Check every identifier before using it.** Every `Identifier` in `## Packages` must match `^[a-z0-9][a-z0-9_-]{0,62}$` in full: lowercase letters, digits, `_` and `-`, starting with a letter or digit, at most 63 characters. This is the format `qf login` accepts. Check each one by reading it, before any command. If one does not match, never put it in a command, not even one you suggest to the user: stop with one sentence that names the package path, says its identifier is not valid and asks the user to fix it in `.qualflare/test-state.md`, and run nothing.
+
 **Parse `## Frameworks in use` table**: read every row's `Package`, `Slug`, and `Top-level paths` columns. If the table has no `Package` column (legacy format without monorepo support), treat all rows as belonging to `(root)`.
 
 **Build the per-package work queue** — one item per (Package, Slug) row:
@@ -237,6 +239,8 @@ git symbolic-ref --short -q HEAD   # branch name
 git rev-parse --short HEAD         # short commit hash
 ```
 
+Pass the branch name only if it has only letters, digits, `.`, `_`, `/` and `-` (letters and digits meaning ASCII `A-Z`, `a-z`, `0-9`). For any other name, leave `--branch` out, and say in the summary that the branch name was not passed because of the characters in it. Check by reading the printed name, before it goes into any command. This applies to every `qf collect` command in this skill.
+
 If `git symbolic-ref --short -q HEAD` exits non-zero (a detached HEAD, as in a CI checkout, a rebase in progress or `git checkout <sha>`, or not a git repo), omit `--branch`; never pass `HEAD` as the branch. If `git rev-parse --short HEAD` fails (not a git repo, no commits), omit `--commit`.
 
 For each result path produced in Step 2 (or the report from report-upload mode), upload via `qf <identifier> collect` using the **upload slug** from the Step 2 table:
@@ -249,7 +253,7 @@ qf <identifier> collect "<result-path>" \
 ```
 
 - `<result-path>` is the file for file results. For `cypress` pass the directory `"<R>/cypress"` (the CLI uploads every `*.json` inside it as one launch). For `junit` pass the quoted glob `"<R>/junit/*.xml"` (the CLI expands the glob itself and uploads all files as one launch).
-- Omit `--branch` or `--commit` if the corresponding git command failed.
+- Omit `--branch` or `--commit` if the corresponding git command failed, and `--branch` also for a name with other characters (above).
 - **Do not pass `--environment`.** The CLI then uses `$QF_ENVIRONMENT` if the user has set it, and otherwise `development`, which every Qualflare project is created with. The server rejects an environment name the project does not have, so never invent one (such as `local` or `ci`).
 - Do not pass `--allow-empty` unless the user asked.
 

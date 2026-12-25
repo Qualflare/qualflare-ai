@@ -163,7 +163,7 @@ Every skill runs from your agent's chat. There are no config files to edit.
 | `qf-init` | Once, to set up a project. Detects frameworks, counts test files and optionally turns on the coverage reminder | none |
 | `qf-cover` | After writing code. Generates tests for the source files you just changed | `[path or glob]` |
 | `qf-run` | When you're ready to verify. Runs your test suite and uploads the results to Qualflare. To upload a report file you produced yourself, pass it with its slug, e.g. `qf-run zap-report.json zap` | `[slug, path, or report-path slug]` |
-| `qf-fix` | When tests are red. Analyzes the last run and patches your code until the tests pass | `[slug or path]` |
+| `qf-fix` | When tests are red. Analyzes the last run and patches your code until the tests pass. For tests that failed somewhere else, such as in CI, pass the launch number: `qf-fix 42` | `[launch number] [slug or path]` |
 | `qf-doctor` | When something feels wrong. Checks the CLI, auth, config, slug drift and file-count drift | none |
 | `qf-update` | When you've added test files. Refreshes the counts without re-running setup | `[slug or path]` |
 | `qf-state` | When you want to see what Qualflare knows. Shows frameworks, file counts and hook status | none |
@@ -234,7 +234,7 @@ If your tests run with any of these, Qualflare has you covered.
 
 ## Security
 
-`/qf-run` and `/qf-fix` pre-approve test runners by program (`go test`, `pytest`, `jest`, `vitest`, `mocha`, `cypress`, `playwright`, `wdio`, `bundle exec ...`), and `qf-cover` pre-approves `git diff` and `git status`. The skills' `allowed-tools` pin the program, not what follows it, so options after the program are not pinned: for example `go test -exec`, `pytest --basetemp`, `--outputFile` or `git diff --output` would run without a prompt. We accept this. Anyone who can plant an instruction in your repository, its test output or its reports can already put code in the tests these commands run, so pinning every option would add prompts without closing that door. Deletes (`rm`) are never pre-approved, and `/qf-run` checks package paths before it builds a command from them. `/qf-run` and `/qf-doctor` also check each project identifier before using it in a command, and `/qf-run` passes the branch name only when it has nothing but letters, digits, `.`, `_`, `/` and `-`.
+`/qf-run` and `/qf-fix` pre-approve test runners by program (`go test`, `pytest`, `jest`, `vitest`, `mocha`, `cypress`, `playwright`, `wdio`, `bundle exec ...`), and `qf-cover` pre-approves `git diff` and `git status`. The skills' `allowed-tools` pin the program, not what follows it, so options after the program are not pinned: for example `go test -exec`, `pytest --basetemp`, `--outputFile` or `git diff --output` would run without a prompt. We accept this. Anyone who can plant an instruction in your repository, its test output or its reports can already put code in the tests these commands run, so pinning every option would add prompts without closing that door. Deletes (`rm`) are never pre-approved, and `/qf-run` checks package paths before it builds a command from them. `/qf-run`, `/qf-fix` and `/qf-doctor` also check each project identifier before using it in a command, and `/qf-run` passes the branch name only when it has nothing but letters, digits, `.`, `_`, `/` and `-`.
 
 If you did not write the repository, review an unfamiliar repository before you run `/qf-run`: read its tests, its test configuration and its CI files first.
 

@@ -1,11 +1,12 @@
 ---
 name: qf-fix
 description: >
-  Analyze failing tests from the last /qf-run and fix the source code to make
-  them pass. Use when the user runs /qf-fix, asks to "fix failing tests", or
-  asks to "fix test failures". Requires result files from a prior /qf-run.
-argument-hint: "[framework-slug or package/path]"
-allowed-tools: Read Edit Glob Bash(qf:*) Bash(npx --no-install jest *) Bash(npx --no-install vitest run *)
+  Analyze failing tests from the last /qf-run, or from a launch in Qualflare,
+  and fix the source code to make them pass. Use when the user runs /qf-fix,
+  asks to "fix failing tests" or "fix test failures", or names a launch, as in
+  "fix launch 42". Needs result files from a prior /qf-run or a launch number.
+argument-hint: "[launch-number] [framework-slug or package/path]"
+allowed-tools: Read Edit Glob Bash(qf:*) Bash(git rev-parse HEAD) Bash(git branch --show-current) Bash(npx --no-install jest *) Bash(npx --no-install vitest run *)
 ---
 
 ## Paths and arguments
@@ -39,7 +40,11 @@ Stop here — do not proceed without the state file.
 ```
 Where `cwd` = `<project-root>` for `(root)`, or `<project-root>/<package-path>` for named packages.
 
+**Launch number:** before you filter, look for a token of `$ARGUMENTS` that is only digits, with or without a `#` in front (`42`, `#42`), and is not a `Path` in `## Packages`. It is the number of a launch in Qualflare: `/qf-fix <launch-number>`. Take it out of the arguments, wherever it stands; the filter below reads only what is left, so `42 packages/web` and `packages/web 42` mean the same.
+
 **Filter via `$ARGUMENTS`**: read `<qualflare-root>/skills/qf-init/references/arguments.md` and apply its rules, in order, to this queue (for example `jest`, `packages/web` or `packages/web jest`).
+
+**With a launch number,** leave any local result files alone: read `<qualflare-root>/skills/qf-fix/references/launch.md` and follow it in place of the rest of Step 1 and of Step 2. Besides `qf`, it runs only `git rev-parse HEAD` and `git branch --show-current`.
 
 **Locate results:** For each queue item, check whether its result path from the last `/qf-run` exists. `<R>` is `<project-root>/.qualflare/results/<package-dir>`, where `<package-dir>` is `root` for `(root)` or the package path verbatim (e.g., `packages/web`). These paths and formats must match `/qf-run` Step 2:
 
@@ -57,10 +62,7 @@ Where `cwd` = `<project-root>` for `(root)`, or `<project-root>/<package-path>` 
 
 For the two directory rows, the item's result files are every matching file in the directory; the item exists only if at least one file matches.
 
-Remove from the queue any items whose results do not exist. If the entire queue has no results, tell the user:
-> "No result files found. Run `/qf-run` first to generate test results, then re-run `/qf-fix`."
-
-Stop here.
+Remove from the queue any items whose results do not exist. If the entire queue has no results, go back to the queue as it was after the filter, read `<qualflare-root>/skills/qf-fix/references/launch.md` and follow it: it asks the user which launch in Qualflare to fix.
 
 **Validate result files (pre-flight):** `qf validate` parses files locally. It never calls the API and needs no `qf login`, so a missing or rejected token must never stop `/qf-fix`. For each item remaining in the queue, run it on the item's result files:
 

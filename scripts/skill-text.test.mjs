@@ -691,3 +691,28 @@ test('arguments.md checks the slug column before package paths', () => {
   assert.match(rules[3].text, /slugs/);
   assert.match(rules[3].text, /paths/);
 });
+
+// The format `qf login` accepts (qualflare-cli, internal/auth/identifier.go).
+const IDENTIFIER_FORMAT = '^[a-z0-9][a-z0-9_-]{0,62}$';
+
+test('qf-run and qf-doctor check the identifier before it goes into a command', () => {
+  for (const [name, firstCommand] of [['qf-run', 'qf projects\n'], ['qf-doctor', 'qf projects\n']]) {
+    const text = skill(name);
+    const rule = text.indexOf(`Every \`Identifier\` in \`## Packages\` must match \`${IDENTIFIER_FORMAT}\``);
+    assert.ok(rule >= 0, `${name} states the identifier format`);
+    assert.ok(rule < text.indexOf(firstCommand), `${name} checks before the first command that follows`);
+    const paragraph = text.slice(rule, text.indexOf('\n', rule));
+    assert.ok(paragraph.includes('by reading it'), paragraph);
+    assert.ok(paragraph.includes('never put it in a command'), paragraph);
+  }
+  // qf-init keeps the identifiers it finds, so re-running it is not the fix.
+  assert.ok(skill('qf-run').includes('fix it in `.qualflare/test-state.md`'));
+});
+
+test('qf-run passes --branch only for a branch name with safe characters', () => {
+  const step3 = section(skill('qf-run'), '## Step 3', '## Step 4');
+  const rule = step3.indexOf('only letters, digits, `.`, `_`, `/` and `-`');
+  assert.ok(rule >= 0, 'Step 3 names the allowed characters');
+  assert.ok(rule < step3.indexOf('--branch "<branch>"'), 'the rule comes before the upload command');
+  assert.ok(step3.slice(rule, step3.indexOf('\n', rule)).includes('leave `--branch` out'), 'other names are left out');
+});

@@ -1,0 +1,25 @@
+name: Component list
+
+# Puts a list of the third-party libraries that ship with a version on its GitHub release, and
+# creates that release if there is none yet.
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: read
+
+jobs:
+  component-list:
+    uses: Qualflare/.github/.github/workflows/component-list.yml@0b12a76e8c9d3de9339f2edd3c358d55a85375bc # 2026-12-25
+    with:
+      ecosystem: none
+
+  attach-component-list:
+    needs: component-list
+    permissions:
+      contents: write # put the list on the GitHub release
+    uses: Qualflare/.github/.github/workflows/attach-component-list.yml@0b12a76e8c9d3de9339f2edd3c358d55a85375bc # 2026-12-25
+    with:
+      artifact-id: ${{ needs.component-list.outputs.artifact-id }}

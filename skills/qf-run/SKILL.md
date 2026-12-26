@@ -65,7 +65,7 @@ Use this mode to upload a report that `/qf-run` has no runner command for (see "
 
 1. **Slug.** An `.xcresult` bundle is always `xctest`: do not ask. Otherwise, if a second token is present and it is a slug listed in `<qualflare-root>/skills/qf-init/references/framework-slugs.md`, use it. If not, run `qf validate "<report-path>"` — for a directory or glob, pass the matching files instead, because `qf validate` does not expand them itself. It parses locally, needs no login, and prints `valid (<slug>, N tests)` for each file it recognises and propose the detected slug to the user. Ask the user to confirm or correct the slug before uploading.
 2. **Identifier.** If `## Packages` has one row, use its identifier. Otherwise use the row whose `Path` is the longest prefix of the report's path relative to `<project-root>`. If none matches, list the identifiers from `## Packages` and ask the user which project the report belongs to.
-3. **Upload.** Build a one-item upload list `{ package, identifier, slug, resultPath: <report-path> }`, run Step 1b for its identifier, and continue at Step 3. For a directory of JSON reports pass the directory itself (the CLI uploads every `*.json` directly inside it). For a directory of XML reports pass a quoted glob such as `"<dir>/*.xml"` (the CLI expands globs itself). For an `.xcresult` bundle pass the bundle itself, never files from inside it, and add the platform to the upload: `--platform ios` for tests on an iOS Simulator or device, `--platform desktop` for tests of a macOS app. If neither the project (for example the `-destination` in its CI files, or the identifier) nor the conversation shows which one it is, ask: with neither the flag nor `QF_PLATFORM`, the launch is labelled `api`. If `qf version` in Step 1b prints a version older than 0.9.4, that `qf` cannot read a bundle: tell the user to update it from the download page named in Step 1b, and stop. In Step 4, print only the upload outcome for this report — there are no pass/fail counts from a run.
+3. **Upload.** Build a one-item upload list `{ package, identifier, slug, resultPath: <report-path> }`, run Step 1b for its identifier, and continue at Step 3. For a directory of JSON reports pass the directory itself (the CLI uploads every `*.json` directly inside it). For a directory of XML reports pass a quoted glob such as `"<dir>/*.xml"` (the CLI expands globs itself). For an `.xcresult` bundle pass the bundle itself, never files from inside it, and add the platform to the upload: `--platform ios` for tests on an iOS Simulator or device, `--platform desktop` for tests of a macOS app. If neither the project (for example the `-destination` in its CI files, or the identifier) nor the conversation shows which one it is, ask: with neither the flag nor `QF_PLATFORM`, the launch is labelled `api`. If `qf version` in Step 1b prints a version older than 0.9.4, that `qf` cannot read a bundle: tell the user to update it from the download page named in Step 1b, and stop. In Step 4, use the report format.
 
 ---
 
@@ -356,3 +356,22 @@ If any frameworks had test failures (❌ status), append:
 ```
 To fix failing tests automatically: /qf-fix
 ```
+
+**Report format** (report-upload mode): use this in place of the two formats, the counting rules and the `/qf-fix` line above.
+
+```
+Report uploaded:
+
+reports/ci.xml  (junit)   ❌   42 passed / 3 failed / 2 skipped / 1 errors   launch 57
+
+To fix the failing tests: /qf-fix 57
+
+Uploaded to Qualflare ✅
+```
+
+The counts and the launch number come from the line `qf` printed for this upload, here `OK Test results collected successfully (launch #57; 48 tests: 42 passed, 3 failed, 2 skipped, 1 errors)`.
+
+- **Status:** ❌ when failed or errors is above 0, otherwise ✅.
+- **`/qf-fix` line:** print it when the status is ❌ and `qf` named a launch, always with that launch number. Without a number, `/qf-fix` reads the results of the last local run, not this report. For `zap`, `trivy`, `snyk` and `sonarqube`, print no such line: their failures are scan findings, not tests.
+- **No counts in the output** (a `qf` older than 0.9.0, or `QF_QUIET` is set): write `counts not available; open the launch in Qualflare to see them` in place of the status and the counts.
+- **Upload failed:** print only the failure list and the last line.

@@ -373,5 +373,5 @@ The counts and the launch number come from the line `qf` printed for this upload
 
 - **Status:** ❌ when failed or errors is above 0, otherwise ✅.
 - **`/qf-fix` line:** print it when the status is ❌ and `qf` named a launch, always with that launch number. Without a number, `/qf-fix` reads the results of the last local run, not this report. For `zap`, `trivy`, `snyk` and `sonarqube`, print no such line: their failures are scan findings, not tests.
-- **No counts in the output** (a `qf` older than 0.9.0, or `QF_QUIET` is set): write `qf printed no counts; open the launch in Qualflare to see them` in place of the status and the counts.
+- **No counts in the output** (a `qf` older than 0.9.0, or `QF_QUIET` is set): write `counts not available; open the launch in Qualflare to see them` in place of the status and the counts.
 - **Upload failed:** print only the failure list and the last line.

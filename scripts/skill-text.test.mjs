@@ -219,6 +219,25 @@ test('qf-run relays warning lines from exit-0 uploads', () => {
   assert.ok(summary.includes('Warnings:'), 'the summary shows a Warnings: block');
 });
 
+// qf prints the counts and the launch number of every upload since 0.9.0. A report
+// with failed tests must not end in a green check and nothing else (QF-396).
+test('qf-run reports the counts and the launch of an uploaded report', () => {
+  const text = skill('qf-run');
+  assert.ok(!text.includes('there are no pass/fail counts'), 'the counts come from qf');
+  const upload = text.split('\n').find((l) => l.startsWith('3. **Upload.**'));
+  assert.ok(upload.includes('In Step 4, use the report format.'), upload);
+  const at = text.indexOf('**Report format**');
+  assert.ok(at > text.indexOf('## Step 4'), 'Step 4 has a report format');
+  const report = text.slice(at);
+  // The line as cmd/collect_summary_test.go in qualflare-cli pins it.
+  assert.match(report, /`OK Test results collected successfully \(launch #57; 48 tests: 42 passed, 3 failed, 2 skipped, 1 errors\)`/);
+  assert.match(report, /42 passed \/ 3 failed \/ 2 skipped \/ 1 errors {3}launch 57/, 'the template has a slot for each');
+  assert.match(report, /❌ when failed or errors is above 0/);
+  // Without a number, /qf-fix reads the results of the last local run.
+  assert.match(report, /To fix the failing tests: \/qf-fix 57/);
+  assert.match(report, /older than 0\.9\.0/, 'and says what to print when qf prints no counts');
+});
+
 test('qf-run diagnosis allows QF_API_URL only when the CLI names it', () => {
   const text = skill('qf-run');
   const block = text.slice(text.indexOf('**Diagnosis discipline'), text.indexOf('## Step 4'));

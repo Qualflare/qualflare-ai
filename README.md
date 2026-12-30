@@ -161,7 +161,7 @@ Every skill runs from your agent's chat. There are no config files to edit.
 | Skill | When to use it | Arguments |
 |-------|----------------|-----------|
 | `qf-init` | Once, to set up a project. Detects frameworks, counts test files and optionally turns on the coverage reminder | none |
-| `qf-cover` | After writing code. Generates tests for the source files you just changed | `[path or glob]` |
+| `qf-cover` | After writing code. Reads what your tests check and writes the missing ones for the source files you just changed. Or paste requirements, or name a text file that has them, to see which ones have a test | `[path, glob or requirements]` |
 | `qf-run` | When you're ready to verify. Runs your test suite and uploads the results to Qualflare. To upload a report file you produced yourself, pass it with its slug, e.g. `qf-run zap-report.json zap`. An Xcode `.xcresult` bundle needs no slug | `[slug, path, or report-path slug]` |
 | `qf-fix` | When tests are red. Analyzes the last run and patches your code until the tests pass. For tests that failed somewhere else, such as in CI, pass the launch number: `qf-fix 42` | `[launch number] [slug or path]` |
 | `qf-doctor` | When something feels wrong. Checks the CLI, auth, config, slug drift and file-count drift | none |

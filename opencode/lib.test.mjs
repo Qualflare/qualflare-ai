@@ -87,9 +87,10 @@ test('loadSkills reads the eight skills', () => {
     assert.ok(!s.description.includes('\n'), `${s.id}: folded to one line`);
   }
   const cover = skills.find((s) => s.id === 'qf-cover');
-  assert.equal(cover.description, 'Propose and write new tests for source files changed in the current session. '
-    + 'Detects which functions are already covered and only proposes tests for gaps. '
+  assert.equal(cover.description, 'Propose and write new tests for changed source files, or for requirements the user gives. '
+    + 'Reads what the existing tests check and only proposes tests for gaps. '
     + 'Use when the user runs /qf-cover, asks to "add test coverage", asks to "write tests", '
+    + 'asks which requirements or acceptance criteria have a test, '
     + 'reacts to the Qualflare hook suggestion, or explicitly invokes this skill. '
     + 'Pass --all to cover an entire file/directory regardless of what changed.');
   assert.equal(skills.find((s) => s.id === 'qf-hook').description,

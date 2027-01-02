@@ -130,6 +130,6 @@ jobs:
 
   component-list:
     # This part ships only our own files. Fails as soon as that is no longer true.
-    uses: Qualflare/.github/.github/workflows/component-list.yml@0b12a76e8c9d3de9339f2edd3c358d55a85375bc # 2026-12-25
+    uses: Qualflare/.github/.github/workflows/component-list.yml@a56a93febdfcfc2f9beea0c215a5a44693b024da # 2027-01-02
     with:
       ecosystem: none
